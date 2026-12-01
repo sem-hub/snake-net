@@ -62,7 +62,7 @@ server = false # true for server mode, false for client mode
 secret = "not_simply_password"      # secret key. Mandatory for both client and server modes.
 id = "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" # for client mode. Will be generated temporary if not specified
 protocol = "tcp"    # or "udp", "quic", "tls", "dtls", "kcp"
-verbose = "Info"      # default log level for all modules, can be overridden by module-specific settings below
+verbose = "Info"    # default log level for all modules, can be overridden by module-specific settings below
 remote_addr = "hostname.or.ip"  # mandatory for client mode
 remote_port = 12345 # 0 means to ask server for the port
 prefer_ipv6 = true  # prefer IPv6 addresses when resolving server name
@@ -70,17 +70,17 @@ prefer_ipv4 = true  # prefer IPv4 addresses when resolving server name
 discovery = true        # server discovery protocol and port number
 #local_addr = "local.ip.address" # listen on the IP (for server mode)
 #local_port = 12345 # listen on the port (for server mode) 0 means to listen on a random port
-attempts = 1                    # Attempt count for first connection, 0 means infinity
-retry_delay = 5               # seconds
+attempts = 1                   # Attempt count for first connection, 0 means infinity
+retry_delay = 5                # seconds
 reconnect = false              # reconnect automatically in client mode if server drop connection
 api_port = 0                   # API server port, 0 means to disable API server
 [crypt]
 engine = "aes-cbc"          # optional. will be get from server if not specified
-sign_engine = "ed25519"     # optional. will be get from server if not specified
+sign_engine = "ed25519"     # optional. will be get from server if not specified. Ignored for AEAD.
 [tls]
 cert_file = ""              # will generated if not specified
 priv_key_file = ""
-fingerprint = "chrome" # uTLS client fingerprint: chrome, firefox, ios, edge, safari, 360, qq, randomized
+fingerprint = "chrome"      # uTLS client fingerprint: chrome, firefox, ios, edge, safari, 360, qq, randomized
 [tun]
 tun_addr = ["10.0.0.10/24","fd11::10/64"] # mandatory for serever and optional for client. Will be get from server if not specified.
 mtu = 1420
@@ -111,10 +111,6 @@ All command line flags overrides config file.
 ### Long flags versions
 
 ```text
--4
-      alias to prefer_ipv4
--6
-      alias to prefer_ipv6
 -api int
         Enable REST API on specified port.
 -attempts int
@@ -172,6 +168,10 @@ All command line flags overrides config file.
 ### Short aliases
 
 ```text
+-4
+      alias to prefer_ipv4
+-6
+      alias to prefer_ipv6
 -A int
         alias to api
 -C string
