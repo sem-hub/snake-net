@@ -20,7 +20,7 @@ func startRESTAPIServer(ctx context.Context, port int) {
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v1/metrics", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -49,7 +49,7 @@ func startRESTAPIServer(ctx context.Context, port int) {
 			logger.Error("REST API encode error", "error", err)
 		}
 	})
-	mux.HandleFunc("/api/v1/clients", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/clients", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
