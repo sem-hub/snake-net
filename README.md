@@ -217,3 +217,8 @@ All command line flags overrides config file.
 -y
       alias to discovery
 ```
+
+## REST API
+GET /clients - get clients list
+
+GET /metrics?ip=111.222.1.2 - get metrics for client with external (not tunnel) IP
