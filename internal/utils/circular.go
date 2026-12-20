@@ -23,9 +23,11 @@ func NewCircularBuffer(size int) *CircularBuffer {
 		lock:         sync.Mutex{},
 	}
 }
-func (c *CircularBuffer) Push(data interface{}) {
+func (c *CircularBuffer) Push(data interface{}) interface{} {
 	c.lock.Lock()
+	var evicted interface{}
 	if c.count == c.size {
+		evicted = c.buffer[c.readPointer]
 		c.readPointer = (c.readPointer + 1) % c.size
 	} else {
 		c.count++
@@ -33,6 +35,7 @@ func (c *CircularBuffer) Push(data interface{}) {
 	c.buffer[c.writePointer] = data
 	c.writePointer = (c.writePointer + 1) % c.size
 	c.lock.Unlock()
+	return evicted
 }
 
 func (c *CircularBuffer) Find(comp func(index interface{}) bool) (interface{}, bool) {
@@ -46,7 +49,11 @@ func (c *CircularBuffer) Find(comp func(index interface{}) bool) (interface{}, b
 	for i := 0; i < c.count; i++ {
 		index := (c.readPointer + i) % c.size
 		if comp(c.buffer[index]) {
-			return c.buffer[index], true
+			result := c.buffer[index]
+			if data, ok := result.([]byte); ok {
+				result = append([]byte(nil), data...)
+			}
+			return result, true
 		}
 	}
 	return nil, false
@@ -63,7 +70,11 @@ func (c *CircularBuffer) Snapshot() []interface{} {
 	result := make([]interface{}, 0, c.count)
 	for i := 0; i < c.count; i++ {
 		index := (c.readPointer + i) % c.size
-		result = append(result, c.buffer[index])
+		data := c.buffer[index]
+		if buf, ok := data.([]byte); ok {
+			data = append([]byte(nil), buf...)
+		}
+		result = append(result, data)
 	}
 
 	return result

@@ -17,10 +17,11 @@ import (
 
 type DtlsTransport struct {
 	TransportData
-	mainConn *mdtls.Conn
-	listener net.Listener
-	conn     map[netip.AddrPort]*mdtls.Conn
-	connLock *sync.RWMutex
+	mainConn       *mdtls.Conn
+	listener       net.Listener
+	conn           map[netip.AddrPort]*mdtls.Conn
+	connLock       *sync.RWMutex
+	receiveBufPool chan []byte
 }
 
 func init() {
@@ -30,12 +31,14 @@ func init() {
 }
 
 func NewDtlsTransport() *DtlsTransport {
-	return &DtlsTransport{
+	transport := &DtlsTransport{
 		TransportData: *NewTransport(),
 		mainConn:      nil,
 		conn:          make(map[netip.AddrPort]*mdtls.Conn),
 		connLock:      &sync.RWMutex{},
 	}
+	transport.receiveBufPool = make(chan []byte, 32)
+	return transport
 }
 
 func (dtls *DtlsTransport) GetName() string {
@@ -165,7 +168,9 @@ func (dtls *DtlsTransport) Send(addr netip.AddrPort, buf *Message) error {
 	}
 
 	n := len(*buf)
-	dtls.logger.Debug("Send data to network", "len", n)
+	if dtls.logger.DebugEnabled() {
+		dtls.logger.Debug("Send data to network", "len", n)
+	}
 	l, err := dtlsconn.Write(*buf)
 	if err != nil {
 		return err
@@ -184,15 +189,38 @@ func (dtls *DtlsTransport) Receive(addr netip.AddrPort) (Message, int, error) {
 		return nil, 0, errors.New("No such client connection: " + addr.String())
 	}
 
-	b := make([]byte, NETBUFSIZE)
+	b := dtls.acquireReceiveBuffer()
 	l, err := dtlsconn.Read(b)
 	if err != nil {
+		dtls.releaseReceiveBuffer(b)
 		return nil, 0, err
 	}
 
-	dtls.logger.Debug("Got data", "len", l, "from", addr)
+	if dtls.logger.DebugEnabled() {
+		dtls.logger.Debug("Got data", "len", l, "from", addr)
+	}
 	msg := Message(b)[:l]
 	return msg, l, nil
+}
+
+func (dtls *DtlsTransport) Release(msg Message) {
+	dtls.releaseReceiveBuffer(msg)
+}
+
+func (dtls *DtlsTransport) acquireReceiveBuffer() []byte {
+	select {
+	case buf := <-dtls.receiveBufPool:
+		return buf[:cap(buf)]
+	default:
+		return make([]byte, NETBUFSIZE)
+	}
+}
+
+func (dtls *DtlsTransport) releaseReceiveBuffer(buf []byte) {
+	select {
+	case dtls.receiveBufPool <- buf[:cap(buf)]:
+	default:
+	}
 }
 
 func (dtls *DtlsTransport) CloseClient(addr netip.AddrPort) error {

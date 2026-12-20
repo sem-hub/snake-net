@@ -18,6 +18,7 @@ type Transport interface {
 	// Send/Receive data
 	Send(netip.AddrPort, *Message) error
 	Receive(netip.AddrPort) (Message, int, error)
+	Release(Message)
 	Close() error                     // Close main (listening) connection
 	CloseClient(netip.AddrPort) error // Close client connection by address
 	// Return protocol name
@@ -40,6 +41,8 @@ func NewTransport() *TransportData {
 	t.logger = configs.GetLogger("transport")
 	return t
 }
+
+func (*TransportData) Release(Message) {}
 
 // Transport factory
 type TransportConstructor func(args ...interface{}) (Transport, error)

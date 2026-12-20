@@ -142,7 +142,9 @@ func (quic *QuicTransport) Send(addr netip.AddrPort, buf *Message) error {
 	}
 
 	n := len(*buf)
-	quic.logger.Debug("Send data to network", "len", n)
+	if quic.logger.DebugEnabled() {
+		quic.logger.Debug("Send data to network", "len", n)
+	}
 	l, err := quicconn.Write(*buf)
 	if err != nil {
 		return err
@@ -170,7 +172,9 @@ func (quic *QuicTransport) Receive(addr netip.AddrPort) (Message, int, error) {
 		return nil, 0, err
 	}
 
-	quic.logger.Debug("Got data", "len", l, "from", addr)
+	if quic.logger.DebugEnabled() {
+		quic.logger.Debug("Got data", "len", l, "from", addr)
+	}
 	msg := Message(b)[:l]
 	return msg, l, nil
 }
