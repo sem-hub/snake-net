@@ -27,12 +27,12 @@ type ClientConnectionSnapshot struct {
 func (c *Client) metricsSnapshot() ClientMetricsSnapshot {
 	return ClientMetricsSnapshot{
 		Address:   c.address.String(),
-		InPkt:     int(c.Metrics.inPkt.Load()),
-		OutPkt:    int(c.Metrics.outPkt.Load()),
-		InBytes:   int(c.Metrics.inBytes.Load()),
-		OutBytes:  int(c.Metrics.outBytes.Load()),
-		OOOPkts:   int(c.Metrics.oooPkts.Load()),
-		ErrorPkts: int(c.Metrics.errorPkts.Load()),
+		InPkt:     int(c.inPkt.Load()),
+		OutPkt:    int(c.outPkt.Load()),
+		InBytes:   int(c.inBytes.Load()),
+		OutBytes:  int(c.outBytes.Load()),
+		OOOPkts:   int(c.oooPkts.Load()),
+		ErrorPkts: int(c.errorPkts.Load()),
 	}
 }
 

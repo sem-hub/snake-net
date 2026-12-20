@@ -12,6 +12,7 @@ import (
 	"github.com/sem-hub/snake-net/internal/network/transport"
 	//lint:ignore ST1001 reason: it's safer to use . import here to avoid name conflicts
 	. "github.com/sem-hub/snake-net/internal/interfaces"
+	//lint:ignore ST1001 reason: it's safer to use . import here to avoid name conflicts
 	. "github.com/sem-hub/snake-net/internal/protocol/header"
 	"github.com/sem-hub/snake-net/internal/utils"
 )
@@ -298,19 +299,19 @@ func (c *Client) SetClientId(id string) {
 
 func (c *Client) saveMetrics(length int, isOutgoing bool) {
 	if isOutgoing {
-		c.Metrics.outPkt.Add(1)
-		c.Metrics.outBytes.Add(int64(length))
+		c.outPkt.Add(1)
+		c.outBytes.Add(int64(length))
 	} else {
-		c.Metrics.inPkt.Add(1)
-		c.Metrics.inBytes.Add(int64(length))
+		c.inPkt.Add(1)
+		c.inBytes.Add(int64(length))
 	}
 }
 
 func (c *Client) saveErrorMetrics(isOOO bool) {
 	if isOOO {
-		c.Metrics.oooPkts.Add(1)
+		c.oooPkts.Add(1)
 	} else {
-		c.Metrics.errorPkts.Add(1)
+		c.errorPkts.Add(1)
 	}
 }
 
