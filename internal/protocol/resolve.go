@@ -199,7 +199,10 @@ func resolveAndProcess(ctx context.Context) {
 		}
 		// Clean up transport
 		if t != nil {
-			t.Close()
+			err := t.Close()
+			if err != nil {
+				logger.Error("Transport close error", "error", err)
+			}
 		}
 
 	} else {

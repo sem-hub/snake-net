@@ -14,6 +14,8 @@ import (
 
 	"github.com/sem-hub/snake-net/internal/network"
 	"github.com/sem-hub/snake-net/internal/network/transport"
+
+	//lint:ignore ST1001 reason: it's safer to use . import here to avoid name conflicts
 	. "github.com/sem-hub/snake-net/internal/protocol/header"
 	"github.com/sem-hub/snake-net/internal/utils"
 )
@@ -113,7 +115,12 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 
 	// Well, really it's server but we call it client here
 	c := clients.NewClient(addr, t)
-	defer c.Close()
+	defer func() {
+		err := c.Close()
+		if err != nil {
+			logger.Error("Client close error", "error", err)
+		}
+	}()
 
 	// Bootstrap secrets. They must be the same with client and server.
 	defaultEngine, defaultSignature := crypt.ResolveCryptoDefaults("", "", t.IsEncrypted())
@@ -129,7 +136,10 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 	serverIPs, clientIPs, chipherName, signatureName, err := Identification(c)
 	if err != nil {
 		logger.Error("Identification Fails", "error", err)
-		c.Close()
+		err := c.Close()
+		if err != nil {
+			logger.Error("Client close error", "error", err)
+		}
 		return errors.New("Identification failed: " + err.Error())
 	}
 	logger.Info("Server accepted connection", "cipher", chipherName, "signature", signatureName)
@@ -143,7 +153,10 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 		sNew, err := crypt.NewSecrets(chipherName, cfg.Secret, signatureName)
 		if err != nil {
 			logger.Error("Failed to create secrets engine", "err", err)
-			c.Close()
+			err := c.Close()
+			if err != nil {
+				logger.Error("Client close error", "error", err)
+			}
 			return errors.New("Failed to create secrets engine: " + err.Error())
 		}
 		logger.Info("Secrets engine changed", "old", s.Engine.GetName(), "new", sNew.Engine.GetName())
@@ -157,13 +170,19 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 		buf := s.SignatureEngine.Sign(s.GetSharedSecret())
 		if err := c.Write(&buf, WithPadding); err != nil {
 			logger.Error("Failed to write shared secret", "error", err)
-			c.Close()
+			err := c.Close()
+			if err != nil {
+				logger.Error("Client close error", "error", err)
+			}
 			return errors.New("Failed to write shared secret: " + err.Error())
 		}
 		// Wait for OK from server
 		err = clients.WaitForOKMessage(c)
 		if err != nil {
-			c.Close()
+			err := c.Close()
+			if err != nil {
+				logger.Error("Client close error", "error", err)
+			}
 			return err
 		}
 		logger.Debug("GOT OK from server, secrets match")
@@ -171,13 +190,19 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 		logger.Debug("Performing ECDH key exchange with the server")
 		if err := c.ECDH(); err != nil {
 			logger.Error("ECDH", "error", err)
-			c.Close()
+			err := c.Close()
+			if err != nil {
+				logger.Error("Client close error", "error", err)
+			}
 			return errors.New("ECDH failed: " + err.Error())
 		}
 
 		err = clients.SendOKMessage(c)
 		if err != nil {
-			c.Close()
+			err := c.Close()
+			if err != nil {
+				logger.Error("Client close error", "error", err)
+			}
 			return err
 		}
 	}
@@ -231,7 +256,10 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 
 	networkDone := c.ProcessNetworkDataLoop("client")
 	defer func() {
-		c.Close()
+		err := c.Close()
+		if err != nil {
+			logger.Error("Client close error", "error", err)
+		}
 		<-networkDone
 	}()
 	logger.Info("client started for", "server", addr.String())

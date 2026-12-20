@@ -11,9 +11,10 @@ import (
 	"github.com/sem-hub/snake-net/internal/configs"
 	"github.com/sem-hub/snake-net/internal/crypt"
 
-	//lint:ignore ST1001 reason: it's safer to use . import here to avoid name conflicts
 	"github.com/sem-hub/snake-net/internal/network"
 	"github.com/sem-hub/snake-net/internal/network/transport"
+
+	//lint:ignore ST1001 reason: it's safer to use . import here to avoid name conflicts
 	. "github.com/sem-hub/snake-net/internal/protocol/header"
 	"github.com/sem-hub/snake-net/internal/utils"
 )
@@ -203,7 +204,10 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 		if err := c.Write(&buf, WithPadding); err != nil {
 			logger.Error("Failed to write Error message", "error", err)
 		}
-		c.Close()
+		err := c.Close()
+		if err != nil {
+			logger.Error("Client close error", "error", err)
+		}
 		return
 	}
 	logger.Info("Identification passed", "clientTunIPs", clientTunIPs)
@@ -214,7 +218,10 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 		sNew, err := crypt.NewSecrets(engineName, cfg.Secret, signatureName)
 		if err != nil {
 			logger.Error("Failed to create secrets engine", "err", err)
-			c.Close()
+			err := c.Close()
+			if err != nil {
+				logger.Error("Client close error", "error", err)
+			}
 			return
 		}
 		logger.Info("Secrets engine changed", "old", s.Engine.GetName(), "new", sNew.Engine.GetName())
@@ -231,7 +238,10 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 		buf, err := c.ReadBuf(HEADER)
 		if err != nil {
 			logger.Error("Failed to read response message", "error", err)
-			c.Close()
+			err := c.Close()
+			if err != nil {
+				logger.Error("Client close error", "error", err)
+			}
 			return
 		}
 
@@ -241,13 +251,19 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 			if err != nil {
 				logger.Error("Failed to write Error message", "error", err)
 			}
-			c.Close()
+			err := c.Close()
+			if err != nil {
+				logger.Error("Client close error", "error", err)
+			}
 			return
 		} else {
 			logger.Debug("Client sent correct secret")
 			err = clients.SendOKMessage(c)
 			if err != nil {
-				c.Close()
+				err := c.Close()
+				if err != nil {
+					logger.Error("Client close error", "error", err)
+				}
 				return
 			}
 		}
@@ -255,14 +271,20 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 		logger.Debug("Performing ECDH key exchange with the client")
 		if err := c.ECDH(); err != nil {
 			logger.Error("ECDH", "error", err)
-			c.Close()
+			err := c.Close()
+			if err != nil {
+				logger.Error("Client close error", "error", err)
+			}
 			return
 		}
 
 		err = clients.WaitForOKMessage(c)
 		if err != nil {
 			logger.Error("Got not OK message", "error", err)
-			c.Close()
+			err := c.Close()
+			if err != nil {
+				logger.Error("Client close error", "error", err)
+			}
 			return
 		}
 	}
