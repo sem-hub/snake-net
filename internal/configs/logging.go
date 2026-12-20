@@ -27,6 +27,37 @@ type ColorLogger struct {
 	slog.Logger
 }
 
+func (l *ColorLogger) logIfEnabled(level slog.Level, msg string, args ...any) {
+	ctx := context.Background()
+	if l.Enabled(ctx, level) {
+		l.Log(ctx, level, msg, args...)
+	}
+}
+
+func (l *ColorLogger) Debug(msg string, args ...any) {
+	l.logIfEnabled(slog.LevelDebug, msg, args...)
+}
+
+func (l *ColorLogger) Info(msg string, args ...any) {
+	l.logIfEnabled(slog.LevelInfo, msg, args...)
+}
+
+func (l *ColorLogger) Warn(msg string, args ...any) {
+	l.logIfEnabled(slog.LevelWarn, msg, args...)
+}
+
+func (l *ColorLogger) Error(msg string, args ...any) {
+	l.logIfEnabled(slog.LevelError, msg, args...)
+}
+
+func (l *ColorLogger) TraceEnabled() bool {
+	return l.Enabled(context.Background(), LevelTrace)
+}
+
+func (l *ColorLogger) DebugEnabled() bool {
+	return l.Enabled(context.Background(), slog.LevelDebug)
+}
+
 type ColorHandlerOptions struct {
 	slog.HandlerOptions
 	Module  string
@@ -51,8 +82,7 @@ func NewColorHandler(out io.Writer, opts ColorHandlerOptions) *ColorHandler {
 	return h
 }
 func (l *ColorLogger) Trace(msg string, args ...any) {
-	ctx := context.Background()
-	l.Log(ctx, LevelTrace, msg, args...)
+	l.logIfEnabled(LevelTrace, msg, args...)
 }
 
 func (l *ColorLogger) Fatal(msg string, args ...any) {
