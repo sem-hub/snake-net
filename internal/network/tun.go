@@ -70,7 +70,7 @@ func NewTUN(name string, cidrs []utils.Cidr, mtu int) (interfaces.TunInterface, 
 	if err != nil {
 		logger.Fatal("Get tun name", "error", err)
 	}
-	logger.Info("Interface", "name", iface.name)
+	logger.Info("Interface", "name", iface.name, "mtu", iface.mtu)
 	if err := iface.setUpInterface(); err != nil {
 		logger.Error("Set up interface", "err", err)
 		if closeErr := iface.tunDev.Close(); closeErr != nil {

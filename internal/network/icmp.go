@@ -108,7 +108,12 @@ func StartICMPCommonListen(isIPv4 bool) {
 	if err != nil {
 		panic(err)
 	}
-	defer icmpConn.Close()
+	defer func() {
+		err := icmpConn.Close()
+		if err != nil {
+			logger.Error("Close ICMP connection", "error", err)
+		}
+	}()
 
 	var ipv4Conn *ipv4.PacketConn
 	var ipv6Conn *ipv6.PacketConn
@@ -256,7 +261,12 @@ func GetICMPPort(addr net.IPAddr, secret string) (uint16, string) {
 		logger.Error("Error listening for ICMP packets", "error", err)
 		return 0, ""
 	}
-	defer icmpConn.Close()
+	defer func() {
+		err := icmpConn.Close()
+		if err != nil {
+			logger.Error("Close ICMP connection", "error", err)
+		}
+	}()
 
 	data := fillData([]byte(IDSTRING))
 	id := rand.Intn(65535)
