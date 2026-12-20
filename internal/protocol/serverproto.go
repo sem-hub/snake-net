@@ -187,11 +187,7 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 	c := clients.NewClient(addr, t)
 
 	// Bootstrap secrets
-	defaultEngine := ""
-	defaultSignature := "ed25519"
-	if !t.IsEncrypted() {
-		defaultEngine = "aes-cbc"
-	}
+	defaultEngine, defaultSignature := crypt.ResolveCryptoDefaults("", "", t.IsEncrypted())
 	s, err := crypt.NewSecrets(defaultEngine, cfg.Secret, defaultSignature)
 	if err != nil {
 		logger.Fatal("Failed to create secrets engine", "error", err)
