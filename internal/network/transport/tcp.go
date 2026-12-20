@@ -135,7 +135,9 @@ func (tcp *TcpTransport) Send(addr netip.AddrPort, buf *Message) error {
 	}
 
 	n := len(*buf)
-	tcp.logger.Debug("Send data to network", "len", n)
+	if tcp.logger.DebugEnabled() {
+		tcp.logger.Debug("Send data to network", "len", n)
+	}
 	l, err := tcpconn.Write(*buf)
 	if err != nil {
 		return err
@@ -163,7 +165,9 @@ func (tcp *TcpTransport) Receive(addr netip.AddrPort) (Message, int, error) {
 		return nil, 0, err
 	}
 
-	tcp.logger.Debug("Got data", "len", l, "from", addr)
+	if tcp.logger.DebugEnabled() {
+		tcp.logger.Debug("Got data", "len", l, "from", addr)
+	}
 	msg := Message(b)[:l]
 	return msg, l, nil
 }

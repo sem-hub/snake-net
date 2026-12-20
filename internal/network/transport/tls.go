@@ -209,7 +209,9 @@ func (tls *TlsTransport) Send(addr netip.AddrPort, buf *Message) error {
 	}
 
 	n := len(*buf)
-	tls.logger.Debug("Send data to network", "len", n)
+	if tls.logger.DebugEnabled() {
+		tls.logger.Debug("Send data to network", "len", n)
+	}
 	l, err := tlsconn.Write(*buf)
 	if err != nil {
 		return err
@@ -237,7 +239,9 @@ func (tls *TlsTransport) Receive(addr netip.AddrPort) (Message, int, error) {
 		return nil, 0, err
 	}
 
-	tls.logger.Debug("Got data", "len", l, "from", addr)
+	if tls.logger.DebugEnabled() {
+		tls.logger.Debug("Got data", "len", l, "from", addr)
+	}
 	msg := Message(b)[:l]
 	return msg, l, nil
 }

@@ -134,7 +134,9 @@ func (kcp *KcpTransport) Send(addr netip.AddrPort, buf *Message) error {
 	}
 
 	n := len(*buf)
-	kcp.logger.Debug("Send data to network", "len", n)
+	if kcp.logger.DebugEnabled() {
+		kcp.logger.Debug("Send data to network", "len", n)
+	}
 	l, err := kcpconn.Write(*buf)
 	if err != nil {
 		return err
@@ -162,7 +164,9 @@ func (kcp *KcpTransport) Receive(addr netip.AddrPort) (Message, int, error) {
 		return nil, 0, err
 	}
 
-	kcp.logger.Debug("Got data", "len", l, "from", addr)
+	if kcp.logger.DebugEnabled() {
+		kcp.logger.Debug("Got data", "len", l, "from", addr)
+	}
 	msg := Message(b)[:l]
 	return msg, l, nil
 }
