@@ -34,6 +34,23 @@ type Secrets struct {
 	headerKeyStream [aes.BlockSize]byte
 }
 
+const (
+	DefaultEngine          = "aes-cbc"
+	DefaultSignatureEngine = "ed25519"
+)
+
+func ResolveCryptoDefaults(engine, signEngine string, transportEncrypted bool) (string, string) {
+	if transportEncrypted {
+		engine = ""
+	} else if engine == "" {
+		engine = DefaultEngine
+	}
+	if signEngine == "" {
+		signEngine = DefaultSignatureEngine
+	}
+	return engine, signEngine
+}
+
 func NewSecrets(engine, secret, signEngine string) (*Secrets, error) {
 	s := Secrets{}
 	logger := configs.GetLogger("crypt")

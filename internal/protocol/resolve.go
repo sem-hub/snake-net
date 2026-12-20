@@ -12,6 +12,7 @@ import (
 
 	"github.com/sem-hub/snake-net/internal/clients"
 	"github.com/sem-hub/snake-net/internal/configs"
+	"github.com/sem-hub/snake-net/internal/crypt"
 	"github.com/sem-hub/snake-net/internal/network"
 	"github.com/sem-hub/snake-net/internal/network/transport"
 )
@@ -162,7 +163,21 @@ func resolveAndProcess(ctx context.Context) {
 		// Set up TUN interface
 		logger.Info("TUN Addresses", "addrs", cfg.TunAddrs)
 
-		tunIf, err := network.NewTUN(cfg.TunName, cfg.TunAddrs, cfg.TunMTU)
+		tunMTU := cfg.TunMTU
+
+		// Fix MTU for UDP
+		if t.GetName() == "udp" {
+			engineName, signatureName := crypt.ResolveCryptoDefaults(cfg.Engine, cfg.SignEngine, t.IsEncrypted())
+			secrets, secretErr := crypt.NewSecrets(engineName, cfg.Secret, signatureName)
+			if secretErr != nil {
+				logger.Fatal("Failed to calculate UDP TUN MTU", "error", secretErr)
+			}
+			tunMTU = clients.SafeTunMTU(cfg.TunMTU, t, lAddrPort.Addr().Is6(), secrets)
+		}
+		if tunMTU != cfg.TunMTU {
+			logger.Info("Adjusted TUN MTU for transport overhead", "configured", cfg.TunMTU, "effective", tunMTU)
+		}
+		tunIf, err := network.NewTUN(cfg.TunName, cfg.TunAddrs, tunMTU)
 		if err != nil {
 			logger.Fatal("Error creating tun interface", "error", err)
 		}

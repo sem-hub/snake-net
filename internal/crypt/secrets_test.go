@@ -53,6 +53,48 @@ func TestEncryptDecryptNoIVIntoInPlace(t *testing.T) {
 	}
 }
 
+func TestResolveCryptoDefaults(t *testing.T) {
+	tests := []struct {
+		name               string
+		engine             string
+		signature          string
+		transportEncrypted bool
+		wantEngine         string
+		wantSignature      string
+	}{
+		{
+			name:          "plain transport defaults",
+			wantEngine:    DefaultEngine,
+			wantSignature: DefaultSignatureEngine,
+		},
+		{
+			name:               "encrypted transport disables application cipher",
+			engine:             "salsa20",
+			signature:          "",
+			transportEncrypted: true,
+			wantEngine:         "",
+			wantSignature:      DefaultSignatureEngine,
+		},
+		{
+			name:          "configured algorithms preserved",
+			engine:        "aes-gcm",
+			signature:     "hmac-sha256",
+			wantEngine:    "aes-gcm",
+			wantSignature: "hmac-sha256",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			engine, signature := ResolveCryptoDefaults(test.engine, test.signature, test.transportEncrypted)
+			if engine != test.wantEngine || signature != test.wantSignature {
+				t.Fatalf("ResolveCryptoDefaults() = %q, %q; want %q, %q",
+					engine, signature, test.wantEngine, test.wantSignature)
+			}
+		})
+	}
+}
+
 func BenchmarkEncryptDecryptNoIVInto(b *testing.B) {
 	secrets := newHeaderSecrets(b)
 	var src, dst [9]byte

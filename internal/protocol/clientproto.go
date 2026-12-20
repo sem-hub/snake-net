@@ -116,11 +116,7 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 	defer c.Close()
 
 	// Bootstrap secrets. They must be the same with client and server.
-	defaultEngine := ""
-	defaultSignature := "ed25519"
-	if !t.IsEncrypted() {
-		defaultEngine = "aes-cbc"
-	}
+	defaultEngine, defaultSignature := crypt.ResolveCryptoDefaults("", "", t.IsEncrypted())
 	s, err := crypt.NewSecrets(defaultEngine, cfg.Secret, defaultSignature)
 	if err != nil {
 		logger.Fatal("Failed to create secrets engine", "error", err)
@@ -192,7 +188,11 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 	// Set up TUN interface
 	logger.Debug("TUN Addresses", "addrs", cfg.TunAddrs)
 
-	tunIf, err := network.NewTUN(cfg.TunName, cfg.TunAddrs, cfg.TunMTU)
+	tunMTU := clients.SafeTunMTU(cfg.TunMTU, t, addr.Addr().Is6(), c.GetSecrets())
+	if tunMTU != cfg.TunMTU {
+		logger.Info("Adjusted TUN MTU for transport overhead", "configured", cfg.TunMTU, "effective", tunMTU)
+	}
+	tunIf, err := network.NewTUN(cfg.TunName, cfg.TunAddrs, tunMTU)
 	if err != nil {
 		logger.Error("Error creating tun interface", "error", err)
 		return errors.New("Error creating tun interface: " + err.Error())

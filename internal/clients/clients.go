@@ -89,6 +89,39 @@ var (
 	tunIf        TunInterface
 )
 
+const (
+	defaultTunMTU     = 1500
+	udpIPv4MaxPayload = 1472
+	udpIPv6MaxPayload = 1232
+)
+
+func SafeTunMTU(configured int, t transport.Transport, ipv6 bool, secrets *crypt.Secrets) int {
+	if configured == 0 {
+		configured = defaultTunMTU
+	}
+	if t == nil || t.GetName() != "udp" || secrets == nil {
+		return configured
+	}
+
+	maxPayload := udpIPv4MaxPayload
+	if ipv6 {
+		maxPayload = udpIPv6MaxPayload
+	}
+	overhead := HEADER
+	if secrets.Engine != nil {
+		overhead += secrets.Engine.GetOverhead()
+	}
+	if secrets.SignatureEngine != nil && secrets.SignatureEngine.IsActive() {
+		overhead += int(secrets.SignatureEngine.SignLen())
+	}
+
+	maxTunMTU := maxPayload - overhead
+	if configured > maxTunMTU {
+		return maxTunMTU
+	}
+	return configured
+}
+
 func SetTunInterface(tun TunInterface) {
 	tunIf = tun
 }

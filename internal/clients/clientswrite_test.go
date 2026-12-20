@@ -13,7 +13,8 @@ import (
 )
 
 type captureTransport struct {
-	sent []byte
+	sent         []byte
+	protocolName string
 }
 
 func (*captureTransport) Init(string, netip.AddrPort, netip.AddrPort, func(transport.Transport, netip.AddrPort)) error {
@@ -31,7 +32,12 @@ func (*captureTransport) Close() error              { return nil }
 func (*captureTransport) CloseClient(netip.AddrPort) error {
 	return nil
 }
-func (*captureTransport) GetName() string      { return "capture" }
+func (t *captureTransport) GetName() string {
+	if t.protocolName != "" {
+		return t.protocolName
+	}
+	return "capture"
+}
 func (*captureTransport) GetType() string      { return "stream" }
 func (*captureTransport) WireProtocol() string { return "test" }
 func (*captureTransport) IsEncrypted() bool    { return false }
@@ -69,5 +75,25 @@ func TestWriteSendsEncryptedPayloadAfterFraming(t *testing.T) {
 	// equal the original plaintext.
 	if string(decoded) != string(plaintext) {
 		t.Fatalf("decoded payload %q, want %q", decoded, plaintext)
+	}
+}
+
+func TestUDPAesPayloadDoesNotExceedIPv4UDPDatagram(t *testing.T) {
+	configs.GetConfigFile()
+	secrets, err := crypt.NewSecrets("aes-cbc", "shared secret", "ed25519")
+	if err != nil {
+		t.Fatal(err)
+	}
+	networkTransport := &captureTransport{protocolName: "udp"}
+	client := NewClient(netip.MustParseAddrPort("127.0.0.1:54322"), networkTransport)
+	client.AddSecretsToClient(secrets)
+	t.Cleanup(func() { _ = client.Close() })
+
+	tunPayload := make(transport.Message, SafeTunMTU(1420, networkTransport, false, secrets))
+	if err := client.Write(&tunPayload, NoneCmd); err != nil {
+		t.Fatal(err)
+	}
+	if len(networkTransport.sent) > udpIPv4MaxPayload {
+		t.Fatalf("wire datagram length %d exceeds safe IPv4 UDP payload %d", len(networkTransport.sent), udpIPv4MaxPayload)
 	}
 }
