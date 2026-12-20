@@ -37,7 +37,7 @@ type Client struct {
 	address        netip.AddrPort
 	tunAddrs       []utils.Cidr
 	t              transport.Transport
-	state          State
+	state          atomic.Int32
 	secrets        *crypt.Secrets
 	buf            []byte
 	bufLock        *sync.Mutex
@@ -54,22 +54,23 @@ type Client struct {
 	sendQueue      chan sendRequest
 	prioSendQueue  chan sendRequest
 	sendLoopDone   chan struct{}
+	sendBufferPool chan []byte
+	readBufferPool chan []byte
 	closeOnce      sync.Once
 	closeErr       error
 	closed         atomic.Bool
 	id             string
 	pinger         *PingerClient
-	metricsLock    *sync.RWMutex
 	Metrics
 }
 
 type Metrics struct {
-	inPkt     int
-	outPkt    int
-	inBytes   int
-	outBytes  int
-	oooPkts   int
-	errorPkts int
+	inPkt     atomic.Int64
+	outPkt    atomic.Int64
+	inBytes   atomic.Int64
+	outBytes  atomic.Int64
+	oooPkts   atomic.Int64
+	errorPkts atomic.Int64
 }
 
 type sendRequest struct {
@@ -94,6 +95,45 @@ func SetTunInterface(tun TunInterface) {
 
 func (c *Client) CreatePinger() {
 	c.pinger = NewPingerForClient(c)
+}
+
+func (c *Client) acquireSendBuffer(size int) []byte {
+	select {
+	case buf := <-c.sendBufferPool:
+		if cap(buf) >= size {
+			return buf[:size]
+		}
+	default:
+	}
+	return make([]byte, size)
+}
+
+func (c *Client) releaseSendBuffer(buf []byte) {
+	select {
+	case c.sendBufferPool <- buf[:0]:
+	default:
+	}
+}
+
+func (c *Client) acquireReadBuffer(size int) []byte {
+	select {
+	case buf := <-c.readBufferPool:
+		if cap(buf) >= size {
+			return buf[:size]
+		}
+	default:
+	}
+	return make([]byte, size)
+}
+
+func (c *Client) releaseReadBuffer(buf []byte) {
+	if buf == nil {
+		return
+	}
+	select {
+	case c.readBufferPool <- buf[:0]:
+	default:
+	}
 }
 
 func (c *Client) GetSecrets() *crypt.Secrets {
@@ -124,7 +164,6 @@ func NewClient(address netip.AddrPort, t transport.Transport) *Client {
 		address:        address,
 		tunAddrs:       nil,
 		t:              t,
-		state:          Connected,
 		secrets:        nil,
 		buf:            make([]byte, BUFSIZE),
 		bufLock:        &sync.Mutex{},
@@ -138,19 +177,13 @@ func NewClient(address netip.AddrPort, t transport.Transport) *Client {
 		sendQueue:      make(chan sendRequest, SENDQUEUESIZE),
 		prioSendQueue:  make(chan sendRequest, SENDQUEUESIZE),
 		sendLoopDone:   make(chan struct{}),
+		sendBufferPool: make(chan []byte, SENTBUFFERSIZE),
+		readBufferPool: make(chan []byte, 4),
 		id:             "",
 		pinger:         nil,
 		ooopTimer:      nil,
-		metricsLock:    &sync.RWMutex{},
-		Metrics: Metrics{
-			inPkt:     0,
-			outPkt:    0,
-			inBytes:   0,
-			outBytes:  0,
-			oooPkts:   0,
-			errorPkts: 0,
-		},
 	}
+	client.state.Store(int32(Connected))
 	client.bufSignal = sync.NewCond(client.bufLock)
 	client.seqOut.Store(0)
 	go client.runSendLoop()
@@ -217,11 +250,11 @@ func FindClientTunAddr(addr netip.Addr) *Client {
 }
 
 func (c *Client) GetClientState() State {
-	return c.state
+	return State(c.state.Load())
 }
 
 func (c *Client) SetClientState(state State) {
-	c.state = state
+	c.state.Store(int32(state))
 	c.logger.Debug("SetClientState", "address", c.address.String(), "state", state)
 }
 
@@ -231,26 +264,20 @@ func (c *Client) SetClientId(id string) {
 }
 
 func (c *Client) saveMetrics(length int, isOutgoing bool) {
-	c.metricsLock.Lock()
-	defer c.metricsLock.Unlock()
-
 	if isOutgoing {
-		c.Metrics.outPkt++
-		c.Metrics.outBytes += length
+		c.Metrics.outPkt.Add(1)
+		c.Metrics.outBytes.Add(int64(length))
 	} else {
-		c.Metrics.inPkt++
-		c.Metrics.inBytes += length
+		c.Metrics.inPkt.Add(1)
+		c.Metrics.inBytes.Add(int64(length))
 	}
 }
 
 func (c *Client) saveErrorMetrics(isOOO bool) {
-	c.metricsLock.Lock()
-	defer c.metricsLock.Unlock()
-
 	if isOOO {
-		c.Metrics.oooPkts++
+		c.Metrics.oooPkts.Add(1)
 	} else {
-		c.Metrics.errorPkts++
+		c.Metrics.errorPkts.Add(1)
 	}
 }
 
@@ -285,11 +312,13 @@ func SendShutdownRequest() {
 	}
 }
 
-// Under lock
-// n is a full packet size (contains HEADER!)
+// Under lock. Advancing the offset avoids moving the unread tail for every frame.
 func (c *Client) removeThePacketFromBuffer(n int) {
-	copy(c.buf[c.bufOffset:], c.buf[c.bufOffset+n:c.bufSize])
-	c.bufSize -= n
+	c.bufOffset += n
+	if c.bufOffset == c.bufSize {
+		c.bufOffset = 0
+		c.bufSize = 0
+	}
 }
 
 func (c *Client) Close() error {

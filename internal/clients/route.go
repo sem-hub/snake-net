@@ -2,6 +2,7 @@ package clients
 
 import (
 	"net/netip"
+	"sync"
 
 	"github.com/sem-hub/snake-net/internal/configs"
 
@@ -9,32 +10,44 @@ import (
 	. "github.com/sem-hub/snake-net/internal/protocol/header"
 )
 
+var routeClientPool = make(chan []*Client, 16)
+var routeLoggerOnce sync.Once
+var routeLogger *configs.ColorLogger
+
+func getRouteLogger() *configs.ColorLogger {
+	routeLoggerOnce.Do(func() {
+		routeLogger = configs.GetLogger("route")
+	})
+	return routeLogger
+}
+
 func getDstIP(packet []byte) (netip.Addr, bool) {
 	if len(packet) < 1 {
 		return netip.Addr{}, false
 	}
 	version := packet[0] >> 4 // First 4 bits
 	if version == 4 {
+		if len(packet) < 20 {
+			return netip.Addr{}, false
+		}
 		// IPv4: destination address is at bytes 16-19 (inclusive)
 		return netip.AddrFromSlice(packet[16:20])
 	}
 	if version == 6 {
+		if len(packet) < 40 {
+			return netip.Addr{}, false
+		}
 		// IPv6: destination address is at bytes 24-39 (inclusive)
 		return netip.AddrFromSlice(packet[24:40])
 	}
 	return netip.Addr{}, false
 }
 
-// Find real client and send data to it in background
-func sendDataToClient(addr netip.AddrPort, data []byte) {
-	c := FindClient(addr)
+func sendDataToClient(c *Client, data []byte) {
 	if c != nil && c.GetClientState() == Ready {
-		go func(cl *Client) {
-			err := cl.Write(&data, NoneCmd)
-			if err != nil {
-				c.logger.Error("Route write", "error", err)
-			}
-		}(c)
+		if err := c.EnqueueData(&data); err != nil {
+			c.logger.Error("Route enqueue", "error", err)
+		}
 	}
 }
 
@@ -43,43 +56,61 @@ func sendDataToClient(addr netip.AddrPort, data []byte) {
 // 2. From network read loop - when we read data from network, we need to route it to the correct client (server mode)
 // Returns true if the data was routed to a specific client, false if it should be written to TUN
 func Route(sourceClient netip.AddrPort, data []byte) bool {
-	logger := configs.GetLogger("route")
+	logger := getRouteLogger()
 
 	address, ok := getDstIP(data)
 	if !ok {
 		logger.Error("Route: no destination IP found. Ignore.")
 		return false
 	}
-	logger.Debug("Route", "address", address, "data_len", len(data), "clients_num", len(clients))
-	clientsLock.RLock()
+	if logger.DebugEnabled() {
+		logger.Debug("Route", "address", address, "data_len", len(data))
+	}
+	tunAddrsLock.RLock()
 	cl, found := tunAddrs[address]
-	clientsLock.RUnlock()
+	tunAddrsLock.RUnlock()
 
-	logger.Debug("Route", "found", found)
+	if logger.DebugEnabled() {
+		logger.Debug("Route", "found", found)
+	}
 	if found {
-		sendDataToClient(cl.address, data)
+		sendDataToClient(cl, data)
 	} else {
 		for _, cidr := range configs.GetConfig().TunAddrs {
 			if cidr.IP == address {
 				// It's packet for us. Send it into tun
-				logger.Debug("Route: packet for us. Write into TUN", "address", address)
+				if logger.DebugEnabled() {
+					logger.Debug("Route: packet for us. Write into TUN", "address", address)
+				}
 				return false
 			}
 		}
 
-		logger.Debug("Route: no matching client found. Send to all clients")
-		addrs := make([]netip.AddrPort, 0)
+		if logger.DebugEnabled() {
+			logger.Debug("Route: no matching client found. Send to all clients")
+		}
+		var addrs []*Client
+		select {
+		case addrs = <-routeClientPool:
+		default:
+			addrs = make([]*Client, 0, 4)
+		}
 		clientsLock.RLock()
 		for _, c := range clients {
-			addrs = append(addrs, c.address)
+			addrs = append(addrs, c)
 		}
 		clientsLock.RUnlock()
 
 		// Send to all except client we got the packet
-		for _, addr := range addrs {
-			if addr != sourceClient {
-				sendDataToClient(addr, data)
+		for _, c := range addrs {
+			if c.address != sourceClient {
+				sendDataToClient(c, data)
 			}
+		}
+		clear(addrs)
+		select {
+		case routeClientPool <- addrs[:0]:
+		default:
 		}
 	}
 	return found
@@ -92,7 +123,7 @@ func (c *Client) ProcessNetworkDataLoop(mode string) <-chan struct{} {
 		defer close(done)
 		for {
 			if c != nil && !c.IsClosed() {
-				buf, err := c.ReadBuf(HEADER)
+				buf, err := c.ReadDataBuf(HEADER)
 				if err != nil {
 					c.logger.Error("Error reading from net buffer", "error", err)
 					// Check if the client closed
@@ -102,11 +133,14 @@ func (c *Client) ProcessNetworkDataLoop(mode string) <-chan struct{} {
 					// Ignore bad packet
 					continue
 				}
-				c.logger.Debug("NetLoop: Read from net", "len", len(buf), "mode", mode)
+				if c.logger.DebugEnabled() {
+					c.logger.Debug("NetLoop: Read from net", "len", len(buf), "mode", mode)
+				}
 
 				// send to all clients except the sender
 				if mode == "server" {
 					if Route(c.address, buf) {
+						c.releaseReadBuffer(buf)
 						continue
 					}
 					// if no client found, write into local tun interface channel.
@@ -118,8 +152,11 @@ func (c *Client) ProcessNetworkDataLoop(mode string) <-chan struct{} {
 						c.logger.Error("NetLoop: Error writing to TUN", "error", err)
 					}
 				} else {
-					c.logger.Debug("NetLoop: ignore packet. Did not initialized yet")
+					if c.logger.DebugEnabled() {
+						c.logger.Debug("NetLoop: ignore packet. Did not initialized yet")
+					}
 				}
+				c.releaseReadBuffer(buf)
 			} else {
 				break
 			}
