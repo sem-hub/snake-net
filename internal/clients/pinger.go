@@ -63,6 +63,9 @@ func (p *PingerClient) PongTimeout() {
 	if p.client.GetClientState() == Connected || p.unansweredPings >= maxUnansweredPings {
 		p.client.logger.Warn("Max unanswered pings reached, closing connection", "address", p.client.address.String())
 		// Close the client connection and remove it
-		p.client.Close()
+		err := p.client.Close()
+		if err != nil {
+			p.client.logger.Error("Failed to close client after pong timeout", "address", p.client.address.String(), "error", err)
+		}
 	}
 }

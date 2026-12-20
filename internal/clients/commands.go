@@ -80,7 +80,10 @@ func (c *Client) processCommand(command Cmd, data []byte, n uint16) (transport.M
 
 		_ = c.Write(nil, ShutdownNotify|WithPadding)
 		time.Sleep(100 * time.Millisecond) // Give some time to send the notify
-		c.Close()
+		err := c.Close()
+		if err != nil {
+			c.logger.Error("client processCommand Close error", "err", err)
+		}
 
 		return nil, errors.New("connection closed by server")
 
@@ -89,7 +92,10 @@ func (c *Client) processCommand(command Cmd, data []byte, n uint16) (transport.M
 
 		// Close client
 		c.SetClientState(NotFound)
-		c.Close()
+		err := c.Close()
+		if err != nil {
+			c.logger.Error("client processCommand Close error", "err", err)
+		}
 
 		return nil, errors.New("connection closed by client")
 

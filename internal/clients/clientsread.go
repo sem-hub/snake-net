@@ -69,7 +69,10 @@ func (c *Client) TransportReadLoop(address netip.AddrPort) {
 				c.logger.Error("client ReadLoop Receive error", "err", err)
 				// We got an error. Mostly it will EOF(XXX), so close and remove the client
 				c.SetClientState(NotFound)
-				c.Close()
+				err := c.Close()
+				if err != nil {
+					c.logger.Error("client ReadLoop Close error", "err", err)
+				}
 				break
 			}
 
