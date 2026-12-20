@@ -68,6 +68,10 @@ func (e *SpeckEngine) Encrypt(data []byte) ([]byte, error) {
 	return e.modes.Encrypt(data)
 }
 
+func (e *SpeckEngine) ReleaseEncryptedBuffer(buf []byte) {
+	e.modes.ReleaseEncryptedBuffer(buf)
+}
+
 func (e *SpeckEngine) Decrypt(data []byte) ([]byte, error) {
 	return e.modes.Decrypt(data)
 }

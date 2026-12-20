@@ -65,6 +65,10 @@ func (e *AesEngine) Encrypt(data []byte) ([]byte, error) {
 	return e.modes.Encrypt(data)
 }
 
+func (e *AesEngine) ReleaseEncryptedBuffer(buf []byte) {
+	e.modes.ReleaseEncryptedBuffer(buf)
+}
+
 func (e *AesEngine) Decrypt(data []byte) ([]byte, error) {
 	return e.modes.Decrypt(data)
 }

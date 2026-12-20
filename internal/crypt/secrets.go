@@ -27,14 +27,17 @@ type Secrets struct {
 	sharedSecret    []byte
 	Engine          engines.CryptoEngine
 	SignatureEngine signature.SignatureInterface
+	logger          *configs.ColorLogger
 	// For EncryptDecryptNoIV
-	iv    [aes.BlockSize]byte
-	block cipher.Block
+	iv              [aes.BlockSize]byte
+	block           cipher.Block
+	headerKeyStream [aes.BlockSize]byte
 }
 
 func NewSecrets(engine, secret, signEngine string) (*Secrets, error) {
 	s := Secrets{}
 	logger := configs.GetLogger("crypt")
+	s.logger = logger
 	s.sharedSecret = make([]byte, 32)
 	sum256 := sha256.Sum256([]byte(secret))
 	copy(s.sharedSecret, sum256[:])
@@ -54,6 +57,13 @@ func NewSecrets(engine, secret, signEngine string) (*Secrets, error) {
 	}
 	s.SignatureEngine.SetPublicKey(sessionPublicKey)
 	s.SignatureEngine.SetPrivateKey(sessionPrivateKey)
+
+	// The protocol header is encrypted with a fixed zero IV.
+	s.block, err = aes.NewCipher(s.sharedSecret)
+	if err != nil {
+		return nil, err
+	}
+	s.block.Encrypt(s.headerKeyStream[:], s.iv[:])
 
 	// Don't need to setup crypto engine
 	if engine == "" {
@@ -97,12 +107,6 @@ func NewSecrets(engine, secret, signEngine string) (*Secrets, error) {
 		logger.Info("AEAD cipher selected, signature engine will not be used")
 	}
 
-	// For EncryptDecryptNoIV
-	s.block, err = aes.NewCipher(s.sharedSecret)
-	if err != nil {
-		return nil, err
-	}
-
 	return &s, nil
 }
 
@@ -116,19 +120,28 @@ func (s *Secrets) GetSharedSecret() []byte {
 
 // We just make zero IV and don't keep it. So len(data) == len(bufOut) (constant size and symmetric operation)
 func (s *Secrets) EncryptDecryptNoIV(data []byte) ([]byte, error) {
-	logger := configs.GetLogger("crypt")
-	logger.Trace("EncryptNoIV", "datalen", len(data))
-
-	// empty IV
-	stream := cipher.NewCTR(s.block, s.iv[:])
-
 	bufOut := make([]byte, len(data))
-	stream.XORKeyStream(bufOut, data)
-	return bufOut, nil
+	err := s.EncryptDecryptNoIVInto(bufOut, data)
+	return bufOut, err
+}
+
+// EncryptDecryptNoIVInto is for fixed protocol headers.
+func (s *Secrets) EncryptDecryptNoIVInto(dst, src []byte) error {
+	if len(dst) < len(src) {
+		return errors.New("destination is too short")
+	}
+	if len(src) > aes.BlockSize {
+		return errors.New("header is larger than the fixed IV cipher block")
+	}
+
+	for i := range src {
+		dst[i] = src[i] ^ s.headerKeyStream[i]
+	}
+	return nil
 }
 
 func (s *Secrets) DecryptAndVerify(msg []byte, n uint16, flags Cmd) ([]byte, error) {
-	logger := configs.GetLogger("crypt")
+	logger := s.logger
 	if s.Engine != nil && s.Engine.GetType() == "aead" {
 		flags |= NoSignature
 	}
@@ -152,13 +165,17 @@ func (s *Secrets) DecryptAndVerify(msg []byte, n uint16, flags Cmd) ([]byte, err
 	var buf []byte
 	// decrypt and verify the packet or just verify if NoEncryptionCmd flag set
 	if (flags & NoEncryption) == 0 {
-		logger.Trace("Decrypting")
+		if logger.TraceEnabled() {
+			logger.Trace("Decrypting")
+		}
 		data, err := s.Engine.Decrypt(msg[:payloadEnd])
 		if err != nil {
 			logger.Error("DecryptAndVerify error", "error", err)
 			return nil, err
 		}
-		logger.Trace("After decryption", "datalen", len(data), "msglen", len(msg))
+		if logger.TraceEnabled() {
+			logger.Trace("After decryption", "datalen", len(data), "msglen", len(msg))
+		}
 		buf = data
 	} else {
 		buf = msg[:payloadEnd]
@@ -168,20 +185,24 @@ func (s *Secrets) DecryptAndVerify(msg []byte, n uint16, flags Cmd) ([]byte, err
 			logger.Error("DecryptAndVerify: verify error")
 			return nil, errors.New("verify error")
 		}
-		logger.Trace("Signature verified")
+		if logger.TraceEnabled() {
+			logger.Trace("Signature verified")
+		}
 	}
 	return buf, nil
 }
 
 func (s *Secrets) SignAndEncrypt(msg []byte, flags Cmd) ([]byte, error) {
-	logger := configs.GetLogger("crypt")
+	logger := s.logger
 	if s.Engine != nil && s.Engine.GetType() == "aead" {
 		flags |= NoSignature
 	}
 
 	var buf []byte
 	if (flags & NoEncryption) == 0 {
-		logger.Trace("client Write encrypting", "len", len(msg))
+		if logger.TraceEnabled() {
+			logger.Trace("client Write encrypting", "len", len(msg))
+		}
 		data, err := s.Engine.Encrypt(msg)
 		if err != nil {
 			return nil, err
@@ -199,11 +220,20 @@ func (s *Secrets) SignAndEncrypt(msg []byte, flags Cmd) ([]byte, error) {
 	// Sign BEFORE encryption
 	// Unencrypted signature at the end
 	if (flags & NoSignature) == 0 {
-		logger.Debug("client Write signing")
-		signature := s.SignatureEngine.Sign(msg)
-		buf = append(buf, signature...)
+		if logger.DebugEnabled() {
+			logger.Debug("client Write signing")
+		}
+		if appender, ok := s.SignatureEngine.(interface {
+			SignAppend([]byte, []byte) []byte
+		}); ok {
+			buf = appender.SignAppend(buf, msg)
+		} else {
+			buf = append(buf, s.SignatureEngine.Sign(msg)...)
+		}
 	}
-	logger.Trace("client Write SignAndEncrypt done", "len", len(buf))
+	if logger.TraceEnabled() {
+		logger.Trace("client Write SignAndEncrypt done", "len", len(buf))
+	}
 	return buf, nil
 }
 

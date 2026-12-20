@@ -1,7 +1,6 @@
 package block
 
 import (
-	"bytes"
 	"crypto/cipher"
 	"crypto/rand"
 	"errors"
@@ -12,8 +11,9 @@ import (
 
 type BlockEngine struct {
 	engines.EngineData
-	block     cipher.Block
-	blockSize int
+	block            cipher.Block
+	blockSize        int
+	encryptedBuffers chan []byte
 }
 
 func NewBlockEngine(name string, block cipher.Block) *BlockEngine {
@@ -23,49 +23,79 @@ func NewBlockEngine(name string, block cipher.Block) *BlockEngine {
 
 	engine.block = block
 	engine.blockSize = engine.block.BlockSize()
+	engine.encryptedBuffers = make(chan []byte, 16)
 
 	return &engine
 }
 
 func (e *BlockEngine) BlockEncrypt(data []byte) ([]byte, error) {
-	e.Logger.Trace("BlockEncrypt", "datalen", len(data))
+	if e.Logger.TraceEnabled() {
+		e.Logger.Trace("BlockEncrypt", "datalen", len(data))
+	}
 
 	padding := e.blockSize - len(data)%e.blockSize
-	padData := append(data, bytes.Repeat([]byte{byte(padding)}, padding)...)
-
-	iv := make([]byte, e.blockSize)
+	bufOut := e.acquireEncryptedBuffer(len(data) + padding + e.blockSize)
+	iv := bufOut[:e.blockSize]
 	_, _ = rand.Read(iv)
-	blockCipher := cipher.NewCBCEncrypter(e.block, iv)
-
-	bufOut := make([]byte, len(padData)+len(iv))
-	// copy iv to output buf
-	copy(bufOut[:e.blockSize], iv)
-
-	blockCipher.CryptBlocks(bufOut[e.blockSize:], padData)
-	e.Logger.Trace("BlockEncrypt", "encryptedlen", len(bufOut))
+	copy(bufOut[e.blockSize:], data)
+	plain := bufOut[e.blockSize:]
+	for i := len(plain) - padding; i < len(plain); i++ {
+		plain[i] = byte(padding)
+	}
+	cipher.NewCBCEncrypter(e.block, iv).CryptBlocks(plain, plain)
+	if e.Logger.TraceEnabled() {
+		e.Logger.Trace("BlockEncrypt", "encryptedlen", len(bufOut))
+	}
 	return bufOut, nil
 }
 
-func (e *BlockEngine) BlockDecrypt(data []byte) ([]byte, error) {
-	e.Logger.Trace("BlockDecrypt", "datalen", len(data))
+func (e *BlockEngine) acquireEncryptedBuffer(size int) []byte {
+	select {
+	case buf := <-e.encryptedBuffers:
+		if cap(buf) >= size {
+			return buf[:size]
+		}
+	default:
+	}
+	return make([]byte, size)
+}
 
-	if len(data) < e.blockSize {
+func (e *BlockEngine) ReleaseEncryptedBuffer(buf []byte) {
+	select {
+	case e.encryptedBuffers <- buf[:0]:
+	default:
+	}
+}
+
+func (e *BlockEngine) BlockDecrypt(data []byte) ([]byte, error) {
+	if e.Logger.TraceEnabled() {
+		e.Logger.Trace("BlockDecrypt", "datalen", len(data))
+	}
+
+	if len(data) <= e.blockSize {
 		e.Logger.Error("Data too short for this cipher", "datalen", len(data), "blocksize", e.blockSize)
 		return nil, errors.New("data is too short for this block cipher")
 	}
 
+	if len(data)%e.blockSize != 0 {
+		return nil, errors.New("invalid block cipher length")
+	}
 	iv := data[:e.blockSize]
 	blockCipher := cipher.NewCBCDecrypter(e.block, iv)
 
-	bufOut := make([]byte, len(data)-len(iv))
+	bufOut := data[e.blockSize:]
 
-	e.Logger.Trace("before BlockDecrypt", "buflen", len(bufOut))
-	blockCipher.CryptBlocks(bufOut, data[e.blockSize:])
-	e.Logger.Trace("BlockDecrypt", "decryptedlen", len(bufOut))
+	if e.Logger.TraceEnabled() {
+		e.Logger.Trace("before BlockDecrypt", "buflen", len(bufOut))
+	}
+	blockCipher.CryptBlocks(bufOut, bufOut)
+	if e.Logger.TraceEnabled() {
+		e.Logger.Trace("BlockDecrypt", "decryptedlen", len(bufOut))
+	}
 
 	// Unpad
 	padding := int(bufOut[len(bufOut)-1])
-	if padding >= len(bufOut) {
+	if padding == 0 || padding > e.blockSize || padding > len(bufOut) {
 		e.Logger.Error("Invalid padding", "padding", padding, "buflen", len(bufOut))
 		return nil, errors.New("invalid padding")
 	}

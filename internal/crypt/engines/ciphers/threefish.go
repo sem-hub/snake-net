@@ -24,10 +24,11 @@ func init() {
 const tweakSize = 16
 
 type ThreefishEngine struct {
-	modes        *Modes
-	sharedSecret []byte
-	keySize      int
-	mode         string
+	modes            *Modes
+	sharedSecret     []byte
+	keySize          int
+	mode             string
+	encryptedBuffers chan []byte
 }
 
 // IMPORTANT: Threefish is a tweakable block cipher, so we need to generate a random tweak for each encryption operation
@@ -48,6 +49,7 @@ func NewThreefishEngine(sharedSecret []byte, size int, mode string) (*ThreefishE
 	engine := ThreefishEngine{}
 	engine.keySize = size
 	engine.mode = mode
+	engine.encryptedBuffers = make(chan []byte, 16)
 	var err error
 
 	// Expand key if size > 256 bits
@@ -133,8 +135,29 @@ func (e *ThreefishEngine) Encrypt(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	chiperData = append(tweak, chiperData...)
-	return chiperData, nil
+	output := e.acquireEncryptedBuffer(tweakSize + len(chiperData))
+	copy(output, tweak)
+	copy(output[tweakSize:], chiperData)
+	modes.ReleaseEncryptedBuffer(chiperData)
+	return output, nil
+}
+
+func (e *ThreefishEngine) acquireEncryptedBuffer(size int) []byte {
+	select {
+	case buf := <-e.encryptedBuffers:
+		if cap(buf) >= size {
+			return buf[:size]
+		}
+	default:
+	}
+	return make([]byte, size)
+}
+
+func (e *ThreefishEngine) ReleaseEncryptedBuffer(buf []byte) {
+	select {
+	case e.encryptedBuffers <- buf[:0]:
+	default:
+	}
 }
 
 func (e *ThreefishEngine) Decrypt(data []byte) ([]byte, error) {

@@ -55,7 +55,7 @@ func (e *GrainEngine) Encrypt(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return NewAeadEngine("grain", aead).Seal(data)
+	return e.seal(aead, data)
 }
 
 func (e *GrainEngine) Decrypt(data []byte) ([]byte, error) {
@@ -63,7 +63,7 @@ func (e *GrainEngine) Decrypt(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return NewAeadEngine("grain", aead).Open(data)
+	return e.open(aead, data)
 }
 
 func (e *GrainEngine) GetOverhead() int {

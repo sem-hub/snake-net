@@ -4,6 +4,7 @@ package stream
 
 import (
 	"crypto/rand"
+	"errors"
 
 	"github.com/sem-hub/snake-net/internal/crypt/engines"
 	"golang.org/x/crypto/salsa20"
@@ -44,12 +45,9 @@ func (e *Salsa20Engine) GetType() string {
 func (e *Salsa20Engine) Encrypt(data []byte) ([]byte, error) {
 	//e.Logger.Debug("Encrypt", "datalen", len(data))
 
-	nonce := make([]byte, e.nonceSize)
+	bufOut := e.acquireEncryptedBuffer(e.nonceSize + len(data))
+	nonce := bufOut[:e.nonceSize]
 	_, _ = rand.Read(nonce)
-
-	bufOut := make([]byte, len(nonce)+len(data))
-	// copy nonce to output buf
-	copy(bufOut[:e.nonceSize], nonce)
 
 	// secret must be array not slice
 	var secret [32]byte
@@ -63,11 +61,14 @@ func (e *Salsa20Engine) Encrypt(data []byte) ([]byte, error) {
 func (e *Salsa20Engine) Decrypt(data []byte) ([]byte, error) {
 	//e.Logger.Debug("Decrypt", "datalen", len(data))
 
+	if len(data) < e.nonceSize {
+		return nil, errors.New("data is too short")
+	}
 	nonce := data[:e.nonceSize]
 	data = data[e.nonceSize:]
 
 	//e.Logger.Debug("Decrypt", "decryptedlen", len(data))
-	bufOut := make([]byte, len(data))
+	bufOut := data
 	// secret must be array not slice
 	var secret [32]byte
 	copy(secret[:], e.SharedSecret)

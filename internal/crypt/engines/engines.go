@@ -42,6 +42,10 @@ type CryptoEngine interface {
 	GetKeySizes() []int
 	GetOverhead() int
 }
+
+type EncryptedBufferReleaser interface {
+	ReleaseEncryptedBuffer([]byte)
+}
 type EngineData struct {
 	Name   string
 	Type   string

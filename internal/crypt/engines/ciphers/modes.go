@@ -123,7 +123,9 @@ func (e *Modes) NewAEAD(block cipher.Block) (cipher.AEAD, error) {
 }
 
 func (e *Modes) Encrypt(data []byte) ([]byte, error) {
-	e.logger.Debug("Encrypt", "datalen", len(data))
+	if e.logger.DebugEnabled() {
+		e.logger.Debug("Encrypt", "datalen", len(data))
+	}
 	if engines.ModesList[e.Mode] == "block" {
 		return e.BlockEngine.BlockEncrypt(data)
 	}
@@ -137,7 +139,9 @@ func (e *Modes) Encrypt(data []byte) ([]byte, error) {
 }
 
 func (e *Modes) Decrypt(data []byte) ([]byte, error) {
-	e.logger.Debug("Decrypt", "datalen", len(data))
+	if e.logger.DebugEnabled() {
+		e.logger.Debug("Decrypt", "datalen", len(data))
+	}
 	if engines.ModesList[e.Mode] == "block" {
 		return e.BlockEngine.BlockDecrypt(data)
 	}
@@ -161,4 +165,15 @@ func (e *Modes) GetOverhead() int {
 		return e.StreamEngine.GetOverhead()
 	}
 	return 0
+}
+
+func (e *Modes) ReleaseEncryptedBuffer(buf []byte) {
+	switch engines.ModesList[e.Mode] {
+	case "block":
+		e.BlockEngine.ReleaseEncryptedBuffer(buf)
+	case "aead":
+		e.AeadEngine.ReleaseEncryptedBuffer(buf)
+	case "stream":
+		e.StreamEngine.ReleaseEncryptedBuffer(buf)
+	}
 }

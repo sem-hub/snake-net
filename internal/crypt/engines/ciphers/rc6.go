@@ -68,6 +68,10 @@ func (e *Rc6Engine) Encrypt(data []byte) ([]byte, error) {
 	return e.modes.Encrypt(data)
 }
 
+func (e *Rc6Engine) ReleaseEncryptedBuffer(buf []byte) {
+	e.modes.ReleaseEncryptedBuffer(buf)
+}
+
 func (e *Rc6Engine) Decrypt(data []byte) ([]byte, error) {
 	return e.modes.Decrypt(data)
 }
