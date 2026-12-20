@@ -92,7 +92,7 @@ var (
 const (
 	defaultTunMTU     = 1500
 	udpIPv4MaxPayload = 1472
-	udpIPv6MaxPayload = 1232
+	udpIPv6MaxPayload = 1452
 )
 
 func SafeTunMTU(configured int, t transport.Transport, ipv6 bool, secrets *crypt.Secrets) int {
