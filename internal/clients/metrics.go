@@ -25,17 +25,14 @@ type ClientConnectionSnapshot struct {
 }
 
 func (c *Client) metricsSnapshot() ClientMetricsSnapshot {
-	c.metricsLock.RLock()
-	defer c.metricsLock.RUnlock()
-
 	return ClientMetricsSnapshot{
 		Address:   c.address.String(),
-		InPkt:     c.Metrics.inPkt,
-		OutPkt:    c.Metrics.outPkt,
-		InBytes:   c.Metrics.inBytes,
-		OutBytes:  c.Metrics.outBytes,
-		OOOPkts:   c.Metrics.oooPkts,
-		ErrorPkts: c.Metrics.errorPkts,
+		InPkt:     int(c.Metrics.inPkt.Load()),
+		OutPkt:    int(c.Metrics.outPkt.Load()),
+		InBytes:   int(c.Metrics.inBytes.Load()),
+		OutBytes:  int(c.Metrics.outBytes.Load()),
+		OOOPkts:   int(c.Metrics.oooPkts.Load()),
+		ErrorPkts: int(c.Metrics.errorPkts.Load()),
 	}
 }
 
