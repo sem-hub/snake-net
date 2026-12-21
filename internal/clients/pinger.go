@@ -58,10 +58,10 @@ func (p *PingerClient) sendPing() {
 }
 
 func (p *PingerClient) PongTimeout() {
-	p.client.logger.Warn("Pong timeout, no pong received from client", "address", p.client.address.String())
+	p.client.logger.Error("Pong timeout, no pong received from client", "address", p.client.address.String())
 	// If client just connected (no packets got from server yet), close after first timeout
 	if p.client.GetClientState() == Connected || p.unansweredPings >= maxUnansweredPings {
-		p.client.logger.Warn("Max unanswered pings reached, closing connection", "address", p.client.address.String())
+		p.client.logger.Error("Max unanswered pings reached, closing connection", "address", p.client.address.String())
 		// Close the client connection and remove it
 		err := p.client.Close()
 		if err != nil {
