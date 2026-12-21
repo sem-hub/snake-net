@@ -128,8 +128,32 @@ func IdentifyClient(c *clients.Client) ([]utils.Cidr, string, string, error) {
 	}
 
 	if len(clientIPs) == 0 {
-		logger.Info("Client requested IPs from server")
+		logger.Info("Dynamic addresses requested from server")
 		clientIPs = DynamicClientIPs(cfg.TunAddrs)
+		if len(clientIPs) == 0 {
+			logger.Error("Failed to allocate dynamic addresses")
+			buf := []byte("Error: no dynamic addresses available")
+			if err := c.Write(&buf, WithPadding); err != nil {
+				logger.Error("Failed to write Error message", "error", err)
+				return nil, "", "", err
+			}
+
+			return nil, "", "", errors.New("no dynamic addresses available")
+		}
+	} else {
+		logger.Info("Static addresses provided by client")
+		// Check addresses for vacantity or conflicts with existing allocations
+		for _, ipAddr := range clientIPs {
+			if clients.FindClientTunAddr(ipAddr.IP.Unmap()) != nil {
+				logger.Error("Static address conflicts with existing allocation", "addr", ipAddr.IP.Unmap().String())
+				buf := []byte("Error: static address conflicts for: " + ipAddr.IP.Unmap().String())
+				if err := c.Write(&buf, WithPadding); err != nil {
+					logger.Error("Failed to write Error message", "error", err)
+					return nil, "", "", err
+				}
+				return nil, "", "", errors.New("static address conflict")
+			}
+		}
 	}
 
 	logger.Info("IdentifyClient OK", "addr", c.GetClientAddr().String())
@@ -175,7 +199,6 @@ func IdentifyClient(c *clients.Client) ([]utils.Cidr, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	logger.Debug("IdentifyClient", "Final string", string(buf))
 	logger.Debug("Final CIDR for client", "cidrs", clientIPs)
 	return clientIPs, engineName, signatureName, nil
 }

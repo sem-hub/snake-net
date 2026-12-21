@@ -138,9 +138,9 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 	serverIPs, clientIPs, chipherName, signatureName, err := Identification(c)
 	if err != nil {
 		logger.Error("Identification Fails", "error", err)
-		err := c.Close()
-		if err != nil {
-			logger.Error("Client close error", "error", err)
+		err1 := c.Close()
+		if err1 != nil {
+			logger.Error("Client close error", "error", err1)
 		}
 		return errors.New("Identification failed: " + err.Error())
 	}
