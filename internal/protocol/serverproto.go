@@ -79,7 +79,7 @@ func IdentifyClient(c *clients.Client) ([]utils.Cidr, string, string, error) {
 	}
 
 	str := strings.Fields(string(buf))
-	logger.Debug("IdentifyClient", "ID string", string(buf))
+	logger.Debug("IdentifyClient", "ID string", string(buf), "fields", len(str))
 
 	if len(str) == 0 {
 		return nil, "", "", errors.New("invalid identification string")
@@ -89,7 +89,7 @@ func IdentifyClient(c *clients.Client) ([]utils.Cidr, string, string, error) {
 	clientCidr := make([]string, 0)
 	i := 2
 	if len(str) > 2 {
-		for _, addr := range str[2 : len(str)-1] {
+		for _, addr := range str[2:] {
 			err := checkIP(addr)
 			if err != nil {
 				logger.Debug("Not IP string: ", "err", err)
