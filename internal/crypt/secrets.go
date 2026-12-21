@@ -117,7 +117,7 @@ func NewSecrets(engine, secret, signEngine string) (*Secrets, error) {
 		cipherStr += "-" + mode
 	}
 	logger.Info("Using", "cipher", cipherStr)
-	logger.Debug("GetOverhead", "overhead", s.Engine.GetOverhead())
+	logger.Trace("GetOverhead", "overhead", s.Engine.GetOverhead())
 
 	if s.Engine.GetType() == "aead" {
 		s.SignatureEngine.Deactivate()
