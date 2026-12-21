@@ -136,19 +136,33 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 		// If we need to wait for data
 		c.bufLock.Lock()
 		lastSize := 0
-		for c.bufSize-c.bufOffset < neededSize {
+		packet, inOOOBuffer := c.oooBuffer[c.seqIn]
+		for packet == nil && c.bufSize-c.bufOffset < neededSize {
 			if c.IsClosed() {
 				c.bufLock.Unlock()
 				return nil, errors.New("client is closed")
 			}
 			lastSize = c.bufSize
 			c.bufSignal.Wait()
+			packet, inOOOBuffer = c.oooBuffer[c.seqIn]
 		}
-		header, err := c.getHeaderInfo(c.buf[c.bufOffset : c.bufOffset+HEADER])
+		if !inOOOBuffer {
+			if c.bufSize-c.bufOffset < HEADER {
+				c.bufLock.Unlock()
+				return nil, errors.New("incomplete header in buffer")
+			}
+			packet = c.buf[c.bufOffset : c.bufOffset+HEADER]
+		}
+
+		header, err := c.getHeaderInfo(packet[:HEADER])
 		if err != nil {
 			c.logger.Error("client ReadBuf: getHeaderInfo error", "address", c.address, "error", err)
-			c.bufSize = c.bufOffset
-			c.bufOffset = 0
+			if !inOOOBuffer {
+				c.bufSize = 0
+				c.bufOffset = 0
+			} else {
+				delete(c.oooBuffer, c.seqIn)
+			}
 			c.saveErrorMetrics(false)
 
 			c.bufLock.Unlock()
@@ -166,8 +180,12 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 			addSize = int(c.secrets.SignatureEngine.SignLen())
 		}
 		if int(header.Size) < addSize || HEADER+int(header.Size) > BUFSIZE {
-			c.bufSize = c.bufOffset
-			c.bufOffset = 0
+			if !inOOOBuffer {
+				c.bufSize = 0
+				c.bufOffset = 0
+			} else {
+				delete(c.oooBuffer, c.seqIn)
+			}
 			c.saveErrorMetrics(false)
 
 			c.bufLock.Unlock()
@@ -177,14 +195,20 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 		if c.logger.DebugEnabled() {
 			c.logger.Debug("client ReadBuf size", "address", c.address, "size", header.Size)
 		}
-		if HEADER+int(header.Size) > c.bufSize-c.bufOffset {
+		packetSize := HEADER + int(header.Size)
+		if !inOOOBuffer && packetSize > c.bufSize-c.bufOffset {
 			c.saveErrorMetrics(false)
-			neededSize = HEADER + int(header.Size)
+			neededSize = packetSize
 			c.bufLock.Unlock()
 			if c.logger.DebugEnabled() {
 				c.logger.Debug("client Readbuf: incomplete message", "address", c.address, "needed", HEADER+int(header.Size)+addSize, "have", c.bufSize-c.bufOffset)
 			}
 			continue
+		}
+		if inOOOBuffer {
+			delete(c.oooBuffer, c.seqIn)
+		} else {
+			packet = c.buf[c.bufOffset : c.bufOffset+packetSize]
 		}
 		// Set flags for NoEncryption and NoSignature if transport already does it
 		if c.t.IsEncrypted() {
@@ -197,7 +221,7 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 		}
 		c.saveMetrics(HEADER+int(header.Size), false)
 		// Sanity check of header.Size
-		if header.Size <= 0 || HEADER+int(header.Size) > BUFSIZE {
+		if !inOOOBuffer && (header.Size == 0 || HEADER+int(header.Size) > BUFSIZE) {
 			c.removeThePacketFromBuffer(HEADER + int(header.Size))
 			c.saveErrorMetrics(false)
 
@@ -217,14 +241,14 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 			}
 			c.saveErrorMetrics(true)
 			// We still hold lock here. Unlock inside the function.
-			_, err = c.processOOOP(header.Size, header.Seq)
+			_, err = c.processOOOP(header.Size, header.Seq, packet, !inOOOBuffer)
 			if errors.Is(err, errReadBufContinue) {
 				neededSize = HEADER
 				continue
 			}
 			return nil, err
 		} else {
-			// In order, reset bufOffset and oooPackets counter
+			// In order, stop retransmission requests and reset OOO state.
 			if c.ooopTimer != nil {
 				c.ooopTimer.Stop()
 				c.ooopTimer = nil
@@ -249,13 +273,13 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 			msg = make([]byte, header.Size)
 		}
 		plainStart := msg
-		copy(msg, c.buf[c.bufOffset+HEADER:c.bufOffset+HEADER+int(header.Size)])
+		copy(msg, packet[HEADER:packetSize])
 
 		if (header.Flags & CmdMask) != NoneCmd {
 			if c.logger.DebugEnabled() {
 				c.logger.Debug("client ReadBuf process command", "address", c.address.String(), "flags", header.Flags)
 			}
-			msg, err = c.processCommand(header.Flags, msg, header.Size)
+			msg, err = c.processCommand(header.Flags, msg, header.Size, !inOOOBuffer)
 			if pooled {
 				c.releaseReadBuffer(plainStart)
 			}
@@ -268,7 +292,9 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 
 		if header.Size == 0 {
 			c.logger.Error("Only header in packet and it's not command. Ignore it", "address", c.address)
-			c.removeThePacketFromBuffer(HEADER)
+			if !inOOOBuffer {
+				c.removeThePacketFromBuffer(HEADER)
+			}
 			c.saveErrorMetrics(false)
 
 			c.bufLock.Unlock()
@@ -276,7 +302,9 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 		}
 
 		/* Remove the packet from buffer */
-		c.removeThePacketFromBuffer(HEADER + int(header.Size))
+		if !inOOOBuffer {
+			c.removeThePacketFromBuffer(packetSize)
+		}
 		if c.bufSize < 0 {
 			c.logger.Error("client ReadBuf: ", "address", c.address, "bufSize", c.bufSize)
 			c.bufSize = 0

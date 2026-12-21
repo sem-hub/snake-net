@@ -1,11 +1,120 @@
 package clients
 
 import (
+	"encoding/binary"
+	"hash/crc32"
+	"net/netip"
 	"testing"
 
 	"github.com/sem-hub/snake-net/internal/configs"
 	"github.com/sem-hub/snake-net/internal/crypt"
+	//lint:ignore ST1001 reason: test packets use protocol constants directly
+	. "github.com/sem-hub/snake-net/internal/protocol/header"
 )
+
+type encryptedCaptureTransport struct {
+	captureTransport
+}
+
+func (*encryptedCaptureTransport) IsEncrypted() bool { return true }
+
+func makeRawPacket(seq uint16, payload string) []byte {
+	packet := make([]byte, HEADER+len(payload))
+	binary.BigEndian.PutUint16(packet[0:2], uint16(len(payload)))
+	binary.BigEndian.PutUint16(packet[2:4], seq)
+	packet[4] = byte(NoEncryption | NoSignature)
+	binary.BigEndian.PutUint32(packet[5:9], crc32.ChecksumIEEE(packet[:5]))
+	copy(packet[HEADER:], payload)
+	return packet
+}
+
+func TestReadBufRestoresOutOfOrderPackets(t *testing.T) {
+	configs.GetConfigFile()
+	secrets, err := crypt.NewSecrets("aes-cbc", "secret", "ed25519")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	networkTransport := &encryptedCaptureTransport{}
+	client := NewClient(netip.MustParseAddrPort("127.0.0.1:54322"), networkTransport)
+	client.AddSecretsToClient(secrets)
+	t.Cleanup(func() { _ = client.Close() })
+
+	frames := append(makeRawPacket(2, "second"), makeRawPacket(1, "first")...)
+	frames = append(frames, makeRawPacket(3, "third")...)
+	copy(client.buf, frames)
+	client.bufSize = len(frames)
+
+	for i, want := range []string{"first", "second", "third"} {
+		got, err := client.ReadBuf(HEADER)
+		if err != nil {
+			t.Fatalf("ReadBuf %d: %v", i, err)
+		}
+		if string(got) != want {
+			t.Fatalf("ReadBuf %d = %q, want %q", i, got, want)
+		}
+	}
+
+	if len(client.oooBuffer) != 0 {
+		t.Fatalf("out-of-order buffer still contains %d packets", len(client.oooBuffer))
+	}
+	if client.bufOffset != 0 || client.bufSize != 0 {
+		t.Fatalf("receive buffer not empty: offset=%d size=%d", client.bufOffset, client.bufSize)
+	}
+}
+
+func TestBadHeaderPreservesOutOfOrderPackets(t *testing.T) {
+	configs.GetConfigFile()
+	secrets, err := crypt.NewSecrets("aes-cbc", "secret", "ed25519")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	networkTransport := &encryptedCaptureTransport{}
+	client := NewClient(netip.MustParseAddrPort("127.0.0.1:54323"), networkTransport)
+	client.AddSecretsToClient(secrets)
+	t.Cleanup(func() { _ = client.Close() })
+
+	future := makeRawPacket(2, "second")
+	corrupt := makeRawPacket(1, "first")
+	corrupt[5] ^= 0xff
+	frames := append(future, corrupt...)
+	copy(client.buf, frames)
+	client.bufSize = len(frames)
+
+	if _, err := client.ReadBuf(HEADER); err == nil {
+		t.Fatal("ReadBuf accepted a corrupt header")
+	}
+	if _, ok := client.oooBuffer[2]; !ok {
+		t.Fatal("corrupt header removed the saved packet with sequence 2")
+	}
+	if client.bufOffset != 0 || client.bufSize != 0 {
+		t.Fatalf("corrupt receive buffer not cleared: offset=%d size=%d", client.bufOffset, client.bufSize)
+	}
+
+	first := makeRawPacket(1, "first")
+	copy(client.buf, first)
+	client.bufSize = len(first)
+
+	for i, want := range []string{"first", "second"} {
+		got, err := client.ReadBuf(HEADER)
+		if err != nil {
+			t.Fatalf("ReadBuf %d after repair: %v", i, err)
+		}
+		if string(got) != want {
+			t.Fatalf("ReadBuf %d after repair = %q, want %q", i, got, want)
+		}
+	}
+}
+
+func TestSequenceAheadAcrossWrap(t *testing.T) {
+	if !isSequenceAhead(1, 65535) {
+		t.Fatal("sequence 1 should be ahead of 65535")
+	}
+	if isSequenceAhead(65535, 1) {
+		t.Fatal("sequence 65535 should not be ahead of 1")
+	}
+}
 
 func BenchmarkConsumeReceiveBuffer(b *testing.B) {
 	client := Client{

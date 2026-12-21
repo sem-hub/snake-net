@@ -36,14 +36,21 @@ func (c *Client) reaskTimer(missingSeq uint16) {
 
 // Process special out-of-order packets received from the client
 // Executed under bufLock
-func (c *Client) processOOOP(n uint16, seq uint16) (transport.Message, error) {
-	if seq > c.seqIn {
-		if c.lookInBufferForSeq(c.seqIn) {
-			// Found in buffer, process it
-			c.logger.Debug("client OOOP: found out of order packet in buffer", "address", c.address, "seq", c.seqIn)
-			c.bufLock.Unlock()
-			return nil, errReadBufContinue
+func (c *Client) processOOOP(n uint16, seq uint16, packet []byte, inReceiveBuffer bool) (transport.Message, error) {
+	if isSequenceAhead(seq, c.seqIn) {
+		if c.oooBuffer == nil {
+			c.oooBuffer = make(map[uint16][]byte)
 		}
+		if _, exists := c.oooBuffer[seq]; !exists {
+			c.oooBuffer[seq] = append([]byte(nil), packet...)
+		} else {
+			c.logger.Warn("client ReadBuf: duplicate out-of-order packet. Drop.", "seq", seq,
+				"expected", c.seqIn, "address", c.address)
+		}
+		if inReceiveBuffer {
+			c.removeThePacketFromBuffer(HEADER + int(n))
+		}
+
 		// Did not find any packet in buffer. Wait for it to arrive or for the reask timer to trigger.
 		if c.oooPackets == 0 {
 			missingSeq := c.seqIn
@@ -65,7 +72,7 @@ func (c *Client) processOOOP(n uint16, seq uint16) (transport.Message, error) {
 
 		// OutOfOrder leave packet in buffer and restart reading
 		c.oooPackets++
-		if c.reaskedPackets >= 3 || c.oooPackets > 30 {
+		if c.reaskedPackets >= 10 || c.oooPackets > 30 {
 			// Too many out of order packets, ignore the lost packet
 			c.logger.Warn("client ReadBuf: too many out of order packets, ignore the sequence number", "seq", c.seqIn,
 				"oooPackets", c.oooPackets, "address", c.address)
@@ -83,35 +90,19 @@ func (c *Client) processOOOP(n uint16, seq uint16) (transport.Message, error) {
 			c.bufLock.Unlock()
 			return nil, errors.New("too many out of order packets")
 		}
-		// Go to next packet. Leave the packet in buffer.
-		c.bufOffset += HEADER + int(n)
 	} else {
 		c.logger.Warn("client ReadBuf: duplicate. Drop.", "seq", seq, "expected", c.seqIn, "address", c.address)
-		c.removeThePacketFromBuffer(HEADER + int(n))
+		if inReceiveBuffer {
+			c.removeThePacketFromBuffer(HEADER + int(n))
+		}
 	}
 	c.bufLock.Unlock()
 	return nil, errReadBufContinue
 }
 
-// Executed under bufLock
-func (c *Client) lookInBufferForSeq(reqSeq uint16) bool {
-	offset := 0
-	for offset < c.bufSize {
-		if c.bufSize-offset < HEADER {
-			return false
-		}
-
-		header, err := c.getHeaderInfo(c.buf[offset : offset+HEADER])
-		if err != nil {
-			return false
-		}
-		if header.Seq == reqSeq {
-			c.bufOffset = offset
-			return true
-		}
-		offset += HEADER + int(header.Size)
-	}
-	return false
+func isSequenceAhead(seq, expected uint16) bool {
+	distance := seq - expected
+	return distance != 0 && distance < 1<<15
 }
 
 func (c *Client) AskForResend(seq uint16, observedSeq uint16) error {

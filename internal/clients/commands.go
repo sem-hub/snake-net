@@ -52,13 +52,12 @@ func (c *Client) enqueueResendToMainLoop(buf transport.Message, askSeq uint16, o
 
 // Process special commands received from the client
 // Executed under bufLock. data excludes header: data + signature (if any)
-func (c *Client) processCommand(command Cmd, data []byte, n uint16) (transport.Message, error) {
+func (c *Client) processCommand(command Cmd, data []byte, n uint16, inReceiveBuffer bool) (transport.Message, error) {
 	c.logger.Debug("processCommand", "command", getCommandName(command), "address", c.address, "dataLen", len(data), "n", n)
-	// Remove the packet from buffer if it's not AskForResend. For AskForResend, we need it to get sequence number.
-	if command&CmdMask != AskForResend {
+	if inReceiveBuffer {
 		c.removeThePacketFromBuffer(HEADER + int(n))
-		c.bufLock.Unlock()
 	}
+	c.bufLock.Unlock()
 	switch command & CmdMask {
 	case Ping:
 		c.logger.Debug("received ping command, sending pong", "address", c.address)
@@ -212,9 +211,6 @@ func (c *Client) processCommand(command Cmd, data []byte, n uint16) (transport.M
 					"invalidPackets", invalidPackets)
 			}
 		}
-		// Remove the packet from buffer
-		c.removeThePacketFromBuffer(HEADER + int(n))
-		c.bufLock.Unlock()
 		if shouldResend {
 			err := c.enqueueResendToMainLoop(resendBuf, askSeq, observedSeq)
 			if err != nil {

@@ -48,6 +48,7 @@ type Client struct {
 	seqIn          uint16 // always read/write under bufLock
 	seqOut         *atomic.Uint32
 	oooPackets     int
+	oooBuffer      map[uint16][]byte
 	ooopTimer      *time.Timer
 	reaskedPackets int
 	sentBuffer     *utils.CircularBuffer
@@ -351,6 +352,7 @@ func (c *Client) removeThePacketFromBuffer(n int) {
 	c.bufOffset += n
 	if c.bufOffset == c.bufSize {
 		c.bufOffset = 0
+		c.bufSize = 0
 	}
 }
 
