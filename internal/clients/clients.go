@@ -21,7 +21,7 @@ type State int
 
 const (
 	BUFSIZE        = 4 * 1024 * 1024 // 4 MB, should be enough for any transport protocol
-	SENTBUFFERSIZE = 512             // keep 512 packets after sending
+	SENTBUFFERSIZE = 1024            // count of packets to keep after sending
 	SENDQUEUESIZE  = 256
 )
 
@@ -351,7 +351,6 @@ func (c *Client) removeThePacketFromBuffer(n int) {
 	c.bufOffset += n
 	if c.bufOffset == c.bufSize {
 		c.bufOffset = 0
-		c.bufSize = 0
 	}
 }
 

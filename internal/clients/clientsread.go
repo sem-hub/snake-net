@@ -89,7 +89,7 @@ func (c *Client) TransportReadLoop(address netip.AddrPort) {
 			}
 			if c.bufSize+n > len(c.buf) {
 				c.logger.Error("client ReadLoop buffer overflow", "len", n, "bufSize", c.bufSize, "capacity", len(c.buf), "address", address)
-				c.bufSize = 0
+				c.bufSize = c.bufOffset
 				c.bufOffset = 0
 				c.t.Release(msg)
 				c.bufLock.Unlock()
@@ -147,7 +147,7 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 		header, err := c.getHeaderInfo(c.buf[c.bufOffset : c.bufOffset+HEADER])
 		if err != nil {
 			c.logger.Error("client ReadBuf: getHeaderInfo error", "address", c.address, "error", err)
-			c.bufSize = 0
+			c.bufSize = c.bufOffset
 			c.bufOffset = 0
 			c.saveErrorMetrics(false)
 
@@ -166,7 +166,7 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 			addSize = int(c.secrets.SignatureEngine.SignLen())
 		}
 		if int(header.Size) < addSize || HEADER+int(header.Size) > BUFSIZE {
-			c.bufSize = 0
+			c.bufSize = c.bufOffset
 			c.bufOffset = 0
 			c.saveErrorMetrics(false)
 
