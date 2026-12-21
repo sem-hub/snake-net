@@ -49,8 +49,8 @@ func (c *Client) getHeaderInfo(buf []byte) (Header, error) {
 	}, nil
 }
 
-// ReadLoop reads data from network into client's buffer
-// Send signal to bufSignal when data is available
+// TransportReadLoop continuously reads data from the network into the client's buffer
+// and sends a signal to bufSignal when data is available
 func (c *Client) TransportReadLoop(address netip.AddrPort) {
 	if c.logger.DebugEnabled() {
 		c.logger.Debug("ReadLoop", "address", address)
@@ -248,12 +248,12 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 			}
 			return nil, err
 		} else {
-			// In order, stop retransmission requests and reset OOO state.
+			// Restore order, stop retransmission requests and reset OOO state.
 			if c.ooopTimer != nil {
 				c.ooopTimer.Stop()
 				c.ooopTimer = nil
 			}
-			c.reaskedPackets = 0
+			c.reaskedPackets[header.Seq] = 0
 			if c.oooPackets > 0 {
 				c.oooPackets = 0
 				c.logger.Info("client ReadBuf: restored order", "address", c.address, "seq", header.Seq)

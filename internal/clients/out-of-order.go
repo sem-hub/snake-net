@@ -9,29 +9,17 @@ import (
 	. "github.com/sem-hub/snake-net/internal/protocol/header"
 )
 
-func (c *Client) reaskTimer(missingSeq uint16) {
-	// We will reask the lost packet for 3 times and give up.
-	// Keep retrying only while we still wait for the same missing sequence.
-	c.bufLock.Lock()
-	shouldReask := c.reaskedPackets < 3 && c.seqIn == missingSeq
-	c.bufLock.Unlock()
-	if !shouldReask {
-		return
-	}
+const (
+	ReaskInterval      = 50 * time.Millisecond
+	MaxReasksForClient = 3
+	MaxOOOPackets      = 100
+)
 
-	err := c.AskForResend(missingSeq, 0)
+func (c *Client) reaskTimer(missingSeq uint16, observedSeq uint16) {
+	err := c.AskForResend(missingSeq, observedSeq)
 	if err != nil {
 		c.logger.Error("reaskTimer: Error when ask a packet for retransmittion", "error", err, "seq", missingSeq)
 	}
-
-	c.bufLock.Lock()
-	shouldScheduleNext := c.reaskedPackets < 3 && c.seqIn == missingSeq
-	if shouldScheduleNext {
-		c.ooopTimer = time.AfterFunc(500*time.Millisecond, func() { c.reaskTimer(missingSeq) })
-	} else {
-		c.ooopTimer = nil
-	}
-	c.bufLock.Unlock()
 }
 
 // Process special out-of-order packets received from the client
@@ -54,25 +42,14 @@ func (c *Client) processOOOP(n uint16, seq uint16, packet []byte, inReceiveBuffe
 		// Did not find any packet in buffer. Wait for it to arrive or for the reask timer to trigger.
 		if c.oooPackets == 0 {
 			missingSeq := c.seqIn
-			// timer for 0.5 second
-			c.ooopTimer = time.AfterFunc(500*time.Millisecond, func() { c.reaskTimer(missingSeq) })
+			c.ooopTimer = time.AfterFunc(ReaskInterval, func() { c.reaskTimer(missingSeq, seq) })
+			c.logger.Warn("client ReadBuf: missing packet, setting reask timer", "missingSeq", missingSeq, "observedSeq", seq,
+				"address", c.address)
 		}
 
-		// Did not find any packet in buffer. We lost it. Ask for resend.
-		// Ask for resend only three times. XXX We don't process massive lost. May be we need more aggressive reasking.
-		if c.oooPackets == 3 || c.oooPackets == 6 || c.oooPackets == 10 {
-			c.bufLock.Unlock()
-			err := c.AskForResend(c.seqIn, seq)
-			if err != nil {
-				c.logger.Error("OOOP processing: Error when ask a packet for retransmittion", "error", err)
-			}
-			c.oooPackets++
-			return nil, errReadBufContinue
-		}
-
-		// OutOfOrder leave packet in buffer and restart reading
 		c.oooPackets++
-		if c.reaskedPackets >= 10 || c.oooPackets > 30 {
+		// Do not send a request if we have already reasked 3 times or if there are too many out-of-order packets
+		if c.reaskedPackets[c.seqIn] >= MaxReasksForClient || c.oooPackets > MaxOOOPackets {
 			// Too many out of order packets, ignore the lost packet
 			c.logger.Warn("client ReadBuf: too many out of order packets, ignore the sequence number", "seq", c.seqIn,
 				"oooPackets", c.oooPackets, "address", c.address)
@@ -86,7 +63,7 @@ func (c *Client) processOOOP(n uint16, seq uint16, packet []byte, inReceiveBuffe
 				c.logger.Info("client ReadBuf: sequence number wrapped around", "address", c.address)
 			}
 			c.oooPackets = 0
-			c.reaskedPackets = 0
+			c.reaskedPackets[c.seqIn] = 0
 			c.bufLock.Unlock()
 			return nil, errors.New("too many out of order packets")
 		}
@@ -107,7 +84,7 @@ func isSequenceAhead(seq, expected uint16) bool {
 
 func (c *Client) AskForResend(seq uint16, observedSeq uint16) error {
 	c.bufLock.Lock()
-	c.reaskedPackets++
+	c.reaskedPackets[seq]++
 	oooPackets := c.oooPackets
 	c.bufLock.Unlock()
 

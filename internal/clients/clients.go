@@ -1,3 +1,4 @@
+// Package clients manages client connections and their associated state.
 package clients
 
 import (
@@ -50,7 +51,7 @@ type Client struct {
 	oooPackets     int
 	oooBuffer      map[uint16][]byte
 	ooopTimer      *time.Timer
-	reaskedPackets int
+	reaskedPackets map[uint16]int
 	sentBuffer     *utils.CircularBuffer
 	sendQueueLock  sync.Mutex
 	sendQueue      chan sendRequest
@@ -207,7 +208,7 @@ func NewClient(address netip.AddrPort, t transport.Transport) *Client {
 		seqIn:          1,
 		seqOut:         &atomic.Uint32{},
 		oooPackets:     0,
-		reaskedPackets: 0,
+		reaskedPackets: make(map[uint16]int),
 		sentBuffer:     utils.NewCircularBuffer(SENTBUFFERSIZE),
 		sendQueue:      make(chan sendRequest, SENDQUEUESIZE),
 		prioSendQueue:  make(chan sendRequest, SENDQUEUESIZE),
@@ -293,9 +294,9 @@ func (c *Client) SetClientState(state State) {
 	c.logger.Debug("SetClientState", "address", c.address.String(), "state", state)
 }
 
-func (c *Client) SetClientId(id string) {
+func (c *Client) SetClientID(id string) {
 	c.id = id
-	c.logger.Info("SetClientId", "address", c.address.String(), "id", id)
+	c.logger.Info("SetClientID", "address", c.address.String(), "id", id)
 }
 
 func (c *Client) saveMetrics(length int, isOutgoing bool) {
