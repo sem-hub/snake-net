@@ -44,8 +44,7 @@ func (c *Client) processOOOP(n uint16, seq uint16) (transport.Message, error) {
 			c.bufLock.Unlock()
 			return nil, errReadBufContinue
 		}
-		// Did not find any packet in buffer. We lost it. Ask for resend.
-		// Ask for resend only three times. XXX We don't process massive lost.
+		// Did not find any packet in buffer. Wait for it to arrive or for the reask timer to trigger.
 		if c.oooPackets == 0 {
 			missingSeq := c.seqIn
 			// timer for 0.5 second
