@@ -34,8 +34,8 @@ func (s *SignaturePoly1305) SignLen() uint16 {
 }
 
 func (s *SignaturePoly1305) Verify(msg []byte, sig []byte) bool {
-	if s.Logger.DebugEnabled() {
-		s.Logger.Debug("Verify", "msg len", len(msg), "siglen", len(sig))
+	if s.Logger.TraceEnabled() {
+		s.Logger.Trace("Verify", "msg len", len(msg), "siglen", len(sig))
 	}
 	var key [32]byte
 	copy(key[:], s.sharedSecret)
@@ -46,8 +46,8 @@ func (s *SignaturePoly1305) Verify(msg []byte, sig []byte) bool {
 }
 
 func (s *SignaturePoly1305) Sign(msg []byte) []byte {
-	if s.Logger.DebugEnabled() {
-		s.Logger.Debug("Sign", "msglen", len(msg))
+	if s.Logger.TraceEnabled() {
+		s.Logger.Trace("Sign", "msglen", len(msg))
 	}
 	var key [32]byte
 	copy(key[:], s.sharedSecret)

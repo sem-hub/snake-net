@@ -44,8 +44,8 @@ func (s *SignatureHMACBlake) SignLen() uint16 {
 }
 
 func (s *SignatureHMACBlake) Verify(msg []byte, sig []byte) bool {
-	if s.Logger.DebugEnabled() {
-		s.Logger.Debug("Verify", "msg len", len(msg), "siglen", len(sig))
+	if s.Logger.TraceEnabled() {
+		s.Logger.Trace("Verify", "msg len", len(msg), "siglen", len(sig))
 	}
 	h := s.hashPool.Get().(hash.Hash)
 	h.Reset()

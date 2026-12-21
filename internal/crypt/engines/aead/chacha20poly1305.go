@@ -34,11 +34,11 @@ func (e *Chacha20Poly1305Engine) GetKeySizes() []int {
 }
 
 func (e *Chacha20Poly1305Engine) GetName() string {
-	return e.AeadEngine.Name
+	return e.Name
 }
 
 func (e *Chacha20Poly1305Engine) GetType() string {
-	return e.AeadEngine.Type
+	return e.Type
 }
 
 func (e *Chacha20Poly1305Engine) NewAEAD() (cipher.AEAD, error) {
@@ -46,11 +46,11 @@ func (e *Chacha20Poly1305Engine) NewAEAD() (cipher.AEAD, error) {
 }
 
 func (e *Chacha20Poly1305Engine) Encrypt(data []byte) ([]byte, error) {
-	return e.AeadEngine.Seal(data)
+	return e.Seal(data)
 }
 
 func (e *Chacha20Poly1305Engine) Decrypt(data []byte) ([]byte, error) {
-	return e.AeadEngine.Open(data)
+	return e.Open(data)
 }
 
 func (e *Chacha20Poly1305Engine) GetOverhead() int {

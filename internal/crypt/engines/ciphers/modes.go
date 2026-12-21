@@ -1,3 +1,4 @@
+// Package ciphers provides cipher modes for block, stream, and AEAD encryption.
 package ciphers
 
 import (
@@ -85,14 +86,14 @@ func (e *Modes) GetKeySizes() []int {
 }
 
 func (e *Modes) GetName() string {
-	name := e.EngineData.Name
+	name := e.Name
 	idx := strings.Index(name, "-")
 	name = name[:idx] + "-" + strconv.Itoa(e.KeySize) + name[idx:]
 	return name
 }
 
 func (e *Modes) GetType() string {
-	return e.EngineData.Type
+	return e.Type
 }
 
 func (e *Modes) NewStream(iv []byte) (cipher.Stream, error) {
@@ -123,33 +124,33 @@ func (e *Modes) NewAEAD(block cipher.Block) (cipher.AEAD, error) {
 }
 
 func (e *Modes) Encrypt(data []byte) ([]byte, error) {
-	if e.logger.DebugEnabled() {
-		e.logger.Debug("Encrypt", "datalen", len(data))
+	if e.logger.TraceEnabled() {
+		e.logger.Trace("Encrypt", "datalen", len(data))
 	}
 	if engines.ModesList[e.Mode] == "block" {
-		return e.BlockEngine.BlockEncrypt(data)
+		return e.BlockEncrypt(data)
 	}
 	if engines.ModesList[e.Mode] == "aead" {
-		return e.AeadEngine.Seal(data)
+		return e.Seal(data)
 	}
 	if engines.ModesList[e.Mode] == "stream" {
-		return e.StreamEngine.StreamEncrypt(e.NewStream, data)
+		return e.StreamEncrypt(e.NewStream, data)
 	}
 	return nil, errors.New("unsupported mode: " + e.Mode)
 }
 
 func (e *Modes) Decrypt(data []byte) ([]byte, error) {
-	if e.logger.DebugEnabled() {
-		e.logger.Debug("Decrypt", "datalen", len(data))
+	if e.logger.TraceEnabled() {
+		e.logger.Trace("Decrypt", "datalen", len(data))
 	}
 	if engines.ModesList[e.Mode] == "block" {
-		return e.BlockEngine.BlockDecrypt(data)
+		return e.BlockDecrypt(data)
 	}
 	if engines.ModesList[e.Mode] == "aead" {
-		return e.AeadEngine.Open(data)
+		return e.Open(data)
 	}
 	if engines.ModesList[e.Mode] == "stream" {
-		return e.StreamEngine.StreamDecrypt(e.NewStream, data)
+		return e.StreamDecrypt(e.NewStream, data)
 	}
 	return nil, errors.New("unsupported mode: " + e.Mode)
 }

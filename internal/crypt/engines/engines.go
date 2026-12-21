@@ -1,3 +1,4 @@
+// Package engines provides cryptographic engine management, including registration and instantiation of block, stream, and AEAD engines.
 package engines
 
 import (

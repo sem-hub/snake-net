@@ -1,3 +1,4 @@
+// Package stream provides stream cipher encryption and decryption engines.
 package stream
 
 import (

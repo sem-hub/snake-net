@@ -1,3 +1,4 @@
+// Package signature provides a unified interface for various cryptographic signature engines.
 package signature
 
 import (
@@ -83,7 +84,7 @@ func IsEngineSupported(engine string) bool {
 	return slices.Contains(SignatureList, engine)
 }
 
-// Signature engine factory
+// SignatureConstructor is a signature engine factory
 type SignatureConstructor func(sharedSecret []byte) SignatureInterface
 
 var (

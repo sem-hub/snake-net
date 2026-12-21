@@ -1,3 +1,4 @@
+// Package aead provides AEAD (Authenticated Encryption with Associated Data) encryption and decryption engines.
 package aead
 
 import (

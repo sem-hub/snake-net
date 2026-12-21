@@ -30,15 +30,15 @@ func (s *SignatureEd25519) SignLen() uint16 {
 }
 
 func (s *SignatureEd25519) Verify(msg []byte, sig []byte) bool {
-	if s.Logger.DebugEnabled() {
-		s.Logger.Debug("Verify", "msg len", len(msg), "siglen", len(sig))
+	if s.Logger.TraceEnabled() {
+		s.Logger.Trace("Verify", "msg len", len(msg), "siglen", len(sig))
 	}
 	return ed25519.Verify(*s.GetPublicKey(), msg, sig)
 }
 
 func (s *SignatureEd25519) Sign(msg []byte) []byte {
-	if s.Logger.DebugEnabled() {
-		s.Logger.Debug("Sign", "msglen", len(msg))
+	if s.Logger.TraceEnabled() {
+		s.Logger.Trace("Sign", "msglen", len(msg))
 	}
 	return ed25519.Sign(*s.GetPrivateKey(), msg)
 }

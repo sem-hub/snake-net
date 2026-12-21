@@ -42,7 +42,7 @@ func isOurPacket(data []byte) bool {
 	logger := configs.GetLogger("icmp")
 	buf, err := cEngine.Decrypt(data)
 	if err != nil {
-		logger.Debug("Error decrypting data", "error", err)
+		logger.Trace("Error decrypting data", "error", err)
 		return false
 	}
 	logger.Trace("Decrypted ICMP data", "data", string(buf), "len", len(buf))
