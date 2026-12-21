@@ -8,6 +8,7 @@ import (
 
 	"github.com/sem-hub/snake-net/internal/configs"
 	"github.com/sem-hub/snake-net/internal/crypt"
+
 	//lint:ignore ST1001 reason: test packets use protocol constants directly
 	. "github.com/sem-hub/snake-net/internal/protocol/header"
 )

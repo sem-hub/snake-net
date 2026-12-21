@@ -85,7 +85,7 @@ func IdentifyClient(c *clients.Client) ([]utils.Cidr, string, string, error) {
 		return nil, "", "", errors.New("invalid identification string")
 	}
 	h := str[0]
-	clientId := str[1]
+	clientID := str[1]
 	clientCidr := make([]string, 0)
 	i := 2
 	if len(str) > 2 {
@@ -99,7 +99,7 @@ func IdentifyClient(c *clients.Client) ([]utils.Cidr, string, string, error) {
 			i++
 		}
 	}
-	logger.Debug("IdentifyClient", "h", h, "clientId", clientId, "clientCidrs", clientCidr)
+	logger.Debug("IdentifyClient", "h", h, "clientID", clientID, "clientCidrs", clientCidr)
 	if h == "Hello" {
 		for _, clientNet := range clientCidr {
 			// Check every IP client sent to us
@@ -111,11 +111,11 @@ func IdentifyClient(c *clients.Client) ([]utils.Cidr, string, string, error) {
 
 			// IP is good, add it to list
 			ip, network, _ := net.ParseCIDR(clientNet)
-			netIp, _ := netip.AddrFromSlice(ip)
-			clientIPs = append(clientIPs, utils.Cidr{IP: netIp.Unmap(), Network: network})
+			netIP, _ := netip.AddrFromSlice(ip)
+			clientIPs = append(clientIPs, utils.Cidr{IP: netIP.Unmap(), Network: network})
 			logger.Debug("Added CIDR from client", "cidrs", clientIPs)
 		}
-		c.SetClientId(clientId)
+		c.SetClientID(clientID)
 	} else {
 		logger.Error("IdentifyClient: invalid first word", "word", h)
 		buf := []byte("Error: Identification error")

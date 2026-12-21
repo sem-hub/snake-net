@@ -9,7 +9,8 @@
   },
   "gopls": {
     "ui.semanticTokens": true,
-    "build.buildFlags": ["-tags=quic,tls,dtls,kcp,hmac_sha256,hmac_blake2b,poly1305,aegis,grain,xsalsa20poly1305,rc6,speck,threefish,chacha20,hc256,rabbit,salsa20"]
+    "build.buildFlags": ["-tags=quic,tls,dtls,kcp,hmac_sha256,hmac_blake2b,poly1305,aegis,grain,xsalsa20poly1305,rc6,speck,threefish,chacha20,hc256,rabbit,salsa20"],
+    "ui.diagnostic.analyses": { "ST1001": false }
  },
   "go.buildTags": "with_lib",
   "go.lintFlags": [

@@ -1,3 +1,4 @@
+// Package header defines the protocol header structure and related constants.
 package header
 
 type Cmd byte

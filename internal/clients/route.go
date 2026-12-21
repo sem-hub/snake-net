@@ -51,7 +51,7 @@ func sendDataToClient(c *Client, data []byte) {
 	}
 }
 
-// It calls from two places:
+// Route calls from two places:
 // 1. From TUN read loop - when we read data from TUN, we need to route it to the correct client (sourceClient is empty)
 // 2. From network read loop - when we read data from network, we need to route it to the correct client (server mode)
 // Returns true if the data was routed to a specific client, false if it should be written to TUN
@@ -116,7 +116,7 @@ func Route(sourceClient netip.AddrPort, data []byte) bool {
 	return found
 }
 
-// Read from NET, write to TUN
+// ProcessNetworkDataLoop continuously reads data from the network and writes it to the TUN interface.
 func (c *Client) ProcessNetworkDataLoop(mode string) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {

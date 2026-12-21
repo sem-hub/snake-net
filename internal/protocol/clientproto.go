@@ -1,3 +1,4 @@
+// Package protocol implements the client-side protocol.
 package protocol
 
 import (
@@ -20,6 +21,7 @@ import (
 	"github.com/sem-hub/snake-net/internal/utils"
 )
 
+// Identification handles the client's identification handshake.
 // Client sends string: "Hello <client-id> <tun-addr1> <tun-addr2>"
 // If everything is OK server responds with: "Welcome <server-ip1> <server-ip2> [<client-ip1> <client-ip2>] <cipher-name> [<signature-name>]"
 // Otherwise server responds with error message.
@@ -71,25 +73,25 @@ func Identification(c *clients.Client) ([]utils.Cidr, []utils.Cidr, string, stri
 		for _, addr := range str[i : i+2] {
 			logger.Info("Server TUN IPs", "addr", addr)
 			ip, network, err := net.ParseCIDR(addr)
-			netIp, _ := netip.AddrFromSlice(ip)
+			netIP, _ := netip.AddrFromSlice(ip)
 			if err != nil {
 				// XXX send not OK to server
 				logger.Error("invalid IP from welcome string", "addr", addr)
 				return nil, nil, "", "", errors.New("invalid IP from welcome string: " + addr)
 			}
-			serverIPs = append(serverIPs, utils.Cidr{IP: netIp.Unmap(), Network: network})
+			serverIPs = append(serverIPs, utils.Cidr{IP: netIP.Unmap(), Network: network})
 			i++
 		}
 		for _, addr := range str[i : i+2] {
 			logger.Info("Client TUN IPs", "addr", addr)
 			ip, network, err := net.ParseCIDR(addr)
-			netIp, _ := netip.AddrFromSlice(ip)
+			netIP, _ := netip.AddrFromSlice(ip)
 			if err != nil {
 				// XXX send not OK to server
 				logger.Error("invalid IP from welcome string", "addr", addr)
 				return nil, nil, "", "", errors.New("invalid IP from welcome string: " + addr)
 			}
-			clientIPs = append(clientIPs, utils.Cidr{IP: netIp.Unmap(), Network: network})
+			clientIPs = append(clientIPs, utils.Cidr{IP: netIP.Unmap(), Network: network})
 			i++
 		}
 		if len(str) > i {
