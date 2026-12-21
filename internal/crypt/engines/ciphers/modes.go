@@ -14,7 +14,6 @@ import (
 	"github.com/sem-hub/snake-net/internal/crypt/engines/aead"
 	"github.com/sem-hub/snake-net/internal/crypt/engines/block"
 	"github.com/sem-hub/snake-net/internal/crypt/engines/stream"
-	ccm "gitlab.com/go-extension/aes-ccm"
 )
 
 type Modes struct {
@@ -104,9 +103,6 @@ func (e *Modes) NewStream(iv []byte) (cipher.Stream, error) {
 }
 
 func (e *Modes) NewAEAD(block cipher.Block) (cipher.AEAD, error) {
-	if e.Mode == "ccm" {
-		return ccm.NewCCM(block)
-	}
 	if e.Mode == "gcm" {
 		return cipher.NewGCM(block)
 	}

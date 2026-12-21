@@ -37,7 +37,6 @@ Features:
       * CBC (block)
       * CTR (stream)
       * GCM (AEAD)
-      * CCM (AEAD)
       * OCB (AEAD)
       * EAX (AEAD)
  * AEAD ciphers don't need a packet verification, but block and stream do.

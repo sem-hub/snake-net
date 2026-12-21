@@ -1,3 +1,4 @@
+// Package block implements a block cipher engine for the snake-net project.
 package block
 
 import (
