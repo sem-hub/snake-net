@@ -240,6 +240,26 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 					"expected", c.seqIn, "address", c.address, "oooPackets", c.oooPackets)
 			}
 			c.saveErrorMetrics(true)
+			if (header.Flags & CmdMask) == PacketNotFound {
+				var msg transport.Message
+				if pooled {
+					msg = c.acquireReadBuffer(int(header.Size))
+				} else {
+					msg = make([]byte, header.Size)
+				}
+				plainStart := msg
+				copy(msg, packet[HEADER:packetSize])
+
+				msg, err = c.processCommand(header.Flags, msg, header.Size, header.Seq, !inOOOBuffer)
+				if pooled {
+					c.releaseReadBuffer(plainStart)
+				}
+				if errors.Is(err, errReadBufContinue) {
+					neededSize = HEADER
+					continue
+				}
+				return msg, err
+			}
 			// We still hold lock here. Unlock inside the function.
 			_, err = c.processOOOP(header.Size, header.Seq, packet, !inOOOBuffer)
 			if errors.Is(err, errReadBufContinue) {
@@ -279,7 +299,7 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 			if c.logger.DebugEnabled() {
 				c.logger.Debug("client ReadBuf process command", "address", c.address.String(), "flags", header.Flags)
 			}
-			msg, err = c.processCommand(header.Flags, msg, header.Size, !inOOOBuffer)
+			msg, err = c.processCommand(header.Flags, msg, header.Size, header.Seq, !inOOOBuffer)
 			if pooled {
 				c.releaseReadBuffer(plainStart)
 			}

@@ -91,10 +91,6 @@ func (c *Client) AskForResend(seq uint16, observedSeq uint16) error {
 	c.logger.Warn("client AskForResend", "address", c.address, "seq", seq,
 		"observedSeq", observedSeq, "oooPackets", oooPackets)
 
-	buf := make([]byte, 4)
-	buf[0] = byte(seq >> 8)
-	buf[1] = byte(seq & 0xff)
-	buf[2] = byte(observedSeq >> 8)
-	buf[3] = byte(observedSeq & 0xff)
+	buf := resendCommandPayload(seq, observedSeq)
 	return c.Write(&buf, AskForResend|WithPadding)
 }
