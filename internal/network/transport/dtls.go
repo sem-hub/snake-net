@@ -152,9 +152,9 @@ func (dtls *DtlsTransport) listen(addrPort *net.UDPAddr, mdtlsConfig *mdtls.Conf
 			go callback(dtls, addrPort)
 		}(dtlsConn)
 	}
-	err = listen.Close()
-	if err != nil {
-		dtls.logger.Error("listen Close", "error", err)
+	errClose := listen.Close()
+	if errClose != nil {
+		dtls.logger.Error("listen Close", "error", errClose)
 	}
 	return nil
 }

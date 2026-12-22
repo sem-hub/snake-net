@@ -227,9 +227,9 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 		if err := c.Write(&buf, WithPadding); err != nil {
 			logger.Error("Failed to write Error message", "error", err)
 		}
-		err := c.Close()
-		if err != nil {
-			logger.Error("Client close error", "error", err)
+		errClose := c.Close()
+		if errClose != nil {
+			logger.Error("Client close error", "error", errClose)
 		}
 		return
 	}
@@ -241,9 +241,9 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 		sNew, err := crypt.NewSecrets(engineName, cfg.Secret, signatureName)
 		if err != nil {
 			logger.Error("Failed to create secrets engine", "err", err)
-			err := c.Close()
-			if err != nil {
-				logger.Error("Client close error", "error", err)
+			errClose := c.Close()
+			if errClose != nil {
+				logger.Error("Client close error", "error", errClose)
 			}
 			return
 		}
@@ -261,9 +261,9 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 		buf, err := c.ReadBuf(HEADER)
 		if err != nil {
 			logger.Error("Failed to read response message", "error", err)
-			err := c.Close()
-			if err != nil {
-				logger.Error("Client close error", "error", err)
+			errClose := c.Close()
+			if errClose != nil {
+				logger.Error("Client close error", "error", errClose)
 			}
 			return
 		}
@@ -274,18 +274,18 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 			if err != nil {
 				logger.Error("Failed to write Error message", "error", err)
 			}
-			err := c.Close()
-			if err != nil {
-				logger.Error("Client close error", "error", err)
+			errClose := c.Close()
+			if errClose != nil {
+				logger.Error("Client close error", "error", errClose)
 			}
 			return
 		} else {
 			logger.Debug("Client sent correct secret")
 			err = clients.SendOKMessage(c)
 			if err != nil {
-				err := c.Close()
-				if err != nil {
-					logger.Error("Client close error", "error", err)
+				errClose := c.Close()
+				if errClose != nil {
+					logger.Error("Client close error", "error", errClose)
 				}
 				return
 			}
@@ -294,9 +294,9 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 		logger.Debug("Performing ECDH key exchange with the client")
 		if err := c.ECDH(); err != nil {
 			logger.Error("ECDH", "error", err)
-			err := c.Close()
-			if err != nil {
-				logger.Error("Client close error", "error", err)
+			errClose := c.Close()
+			if errClose != nil {
+				logger.Error("Client close error", "error", errClose)
 			}
 			return
 		}
@@ -304,9 +304,9 @@ func ProcessNewClient(t transport.Transport, addr netip.AddrPort) {
 		err = clients.WaitForOKMessage(c)
 		if err != nil {
 			logger.Error("Got not OK message", "error", err)
-			err := c.Close()
-			if err != nil {
-				logger.Error("Client close error", "error", err)
+			errClose := c.Close()
+			if errClose != nil {
+				logger.Error("Client close error", "error", errClose)
 			}
 			return
 		}

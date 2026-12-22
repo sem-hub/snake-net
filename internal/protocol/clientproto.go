@@ -138,9 +138,9 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 	serverIPs, clientIPs, chipherName, signatureName, err := Identification(c)
 	if err != nil {
 		logger.Error("Identification Fails", "error", err)
-		err1 := c.Close()
-		if err1 != nil {
-			logger.Error("Client close error", "error", err1)
+		errClose := c.Close()
+		if errClose != nil {
+			logger.Error("Client close error", "error", errClose)
 		}
 		return errors.New("Identification failed: " + err.Error())
 	}
@@ -155,9 +155,9 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 		sNew, err := crypt.NewSecrets(chipherName, cfg.Secret, signatureName)
 		if err != nil {
 			logger.Error("Failed to create secrets engine", "err", err)
-			err := c.Close()
-			if err != nil {
-				logger.Error("Client close error", "error", err)
+			errClose := c.Close()
+			if errClose != nil {
+				logger.Error("Client close error", "error", errClose)
 			}
 			return errors.New("Failed to create secrets engine: " + err.Error())
 		}
@@ -172,18 +172,18 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 		buf := s.SignatureEngine.Sign(s.GetSharedSecret())
 		if err := c.Write(&buf, WithPadding); err != nil {
 			logger.Error("Failed to write shared secret", "error", err)
-			err := c.Close()
-			if err != nil {
-				logger.Error("Client close error", "error", err)
+			errClose := c.Close()
+			if errClose != nil {
+				logger.Error("Client close error", "error", errClose)
 			}
 			return errors.New("Failed to write shared secret: " + err.Error())
 		}
 		// Wait for OK from server
 		err = clients.WaitForOKMessage(c)
 		if err != nil {
-			err := c.Close()
-			if err != nil {
-				logger.Error("Client close error", "error", err)
+			errClose := c.Close()
+			if errClose != nil {
+				logger.Error("Client close error", "error", errClose)
 			}
 			return err
 		}
@@ -192,18 +192,18 @@ func ProcessServer(ctx context.Context, t transport.Transport, addr netip.AddrPo
 		logger.Debug("Performing ECDH key exchange with the server")
 		if err := c.ECDH(); err != nil {
 			logger.Error("ECDH", "error", err)
-			err := c.Close()
-			if err != nil {
-				logger.Error("Client close error", "error", err)
+			errClose := c.Close()
+			if errClose != nil {
+				logger.Error("Client close error", "error", errClose)
 			}
 			return errors.New("ECDH failed: " + err.Error())
 		}
 
 		err = clients.SendOKMessage(c)
 		if err != nil {
-			err := c.Close()
-			if err != nil {
-				logger.Error("Client close error", "error", err)
+			errClose := c.Close()
+			if errClose != nil {
+				logger.Error("Client close error", "error", errClose)
 			}
 			return err
 		}
