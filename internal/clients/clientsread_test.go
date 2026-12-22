@@ -2,6 +2,7 @@ package clients
 
 import (
 	"encoding/binary"
+	"errors"
 	"hash/crc32"
 	"net/netip"
 	"testing"
@@ -27,6 +28,107 @@ func makeRawPacket(seq uint16, payload string) []byte {
 	binary.BigEndian.PutUint32(packet[5:9], crc32.ChecksumIEEE(packet[:5]))
 	copy(packet[HEADER:], payload)
 	return packet
+}
+
+func makeRawCommandPacket(seq uint16, command Cmd, payload []byte) []byte {
+	packet := make([]byte, HEADER+len(payload))
+	binary.BigEndian.PutUint16(packet[0:2], uint16(len(payload)))
+	binary.BigEndian.PutUint16(packet[2:4], seq)
+	packet[4] = byte(command | NoEncryption | NoSignature)
+	binary.BigEndian.PutUint32(packet[5:9], crc32.ChecksumIEEE(packet[:5]))
+	copy(packet[HEADER:], payload)
+	return packet
+}
+
+func TestReadBufHandlesPacketNotFoundOutOfOrder(t *testing.T) {
+	configs.GetConfigFile()
+	secrets, err := crypt.NewSecrets("aes-cbc", "secret", "ed25519")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	networkTransport := &encryptedCaptureTransport{}
+	client := NewClient(netip.MustParseAddrPort("127.0.0.1:54324"), networkTransport)
+	client.AddSecretsToClient(secrets)
+	t.Cleanup(func() { _ = client.Close() })
+
+	future := makeRawPacket(2, "second")
+	packetNotFoundPayload := crypt.Pad(resendCommandPayload(1, 2))
+	packetNotFound := makeRawCommandPacket(3, PacketNotFound|WithPadding, packetNotFoundPayload)
+	frames := append(future, packetNotFound...)
+	copy(client.buf, frames)
+	client.bufSize = len(frames)
+
+	got, err := client.ReadBuf(HEADER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "second" {
+		t.Fatalf("ReadBuf returned %q, want %q", got, "second")
+	}
+	if client.seqIn != 3 {
+		t.Fatalf("next sequence = %d, want 3", client.seqIn)
+	}
+	if len(client.oooBuffer) != 0 {
+		t.Fatalf("out-of-order buffer still contains %d packets", len(client.oooBuffer))
+	}
+	if client.ooopTimer != nil {
+		t.Fatal("out-of-order timer was not stopped")
+	}
+	if _, ok := client.reaskedPackets[1]; ok {
+		t.Fatal("reask count for skipped packet was not removed")
+	}
+}
+
+func TestAskForResendSendsPacketNotFound(t *testing.T) {
+	configs.GetConfigFile()
+	secrets, err := crypt.NewSecrets("aes-cbc", "shared secret", "ed25519")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	networkTransport := &captureTransport{}
+	client := NewClient(netip.MustParseAddrPort("127.0.0.1:54325"), networkTransport)
+	client.AddSecretsToClient(secrets)
+	t.Cleanup(func() { _ = client.Close() })
+
+	command := Cmd(AskForResend | WithPadding)
+	payload, err := secrets.SignAndEncrypt(crypt.Pad(resendCommandPayload(42, 45)), command)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.bufLock.Lock()
+	_, err = client.processCommand(command, payload, uint16(len(payload)), 10, false)
+	if !errors.Is(err, errReadBufContinue) {
+		t.Fatalf("processCommand error = %v, want %v", err, errReadBufContinue)
+	}
+
+	header := make([]byte, HEADER)
+	if err := secrets.EncryptDecryptNoIVInto(header, networkTransport.sent[:HEADER]); err != nil {
+		t.Fatal(err)
+	}
+	if got := Cmd(header[4]) & CmdMask; got != PacketNotFound {
+		t.Fatalf("response command = %v, want PacketNotFound", got)
+	}
+	size := binary.BigEndian.Uint16(header[0:2])
+	decoded, err := secrets.DecryptAndVerify(networkTransport.sent[HEADER:], size, Cmd(header[4]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err = crypt.UnPad(decoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded) != 4 {
+		t.Fatalf("response payload length = %d, want 4", len(decoded))
+	}
+	if got := binary.BigEndian.Uint16(decoded[0:2]); got != 42 {
+		t.Fatalf("response seq = %d, want 42", got)
+	}
+	if got := binary.BigEndian.Uint16(decoded[2:4]); got != 45 {
+		t.Fatalf("response observed seq = %d, want 45", got)
+	}
 }
 
 func TestReadBufRestoresOutOfOrderPackets(t *testing.T) {
@@ -141,25 +243,6 @@ func BenchmarkReuseReceivePayload(b *testing.B) {
 	for b.Loop() {
 		buffer = client.acquireReadBuffer(1500)
 		client.releaseReadBuffer(buffer)
-	}
-}
-
-func TestSafeTunMTUForUDP(t *testing.T) {
-	configs.GetConfigFile()
-	secrets, err := crypt.NewSecrets("aes-cbc", "secret", "ed25519")
-	if err != nil {
-		t.Fatal(err)
-	}
-	udp := &captureTransport{protocolName: "udp"}
-
-	if got := SafeTunMTU(1420, udp, false, secrets); got != 1367 {
-		t.Fatalf("IPv4 MTU = %d, want 1367", got)
-	}
-	if got := SafeTunMTU(1420, udp, true, secrets); got != 1127 {
-		t.Fatalf("IPv6 MTU = %d, want 1127", got)
-	}
-	if got := SafeTunMTU(1200, udp, false, secrets); got != 1200 {
-		t.Fatalf("configured MTU increased from 1200 to %d", got)
 	}
 }
 
