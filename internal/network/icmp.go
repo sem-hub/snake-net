@@ -58,7 +58,7 @@ func fillData(data []byte) []byte {
 		if err != nil {
 			configs.GetLogger("icmp").Fatal("Error encoding port to data", "error", err)
 		}
-		copy(buf[2:], cfg.Protocol+"\x00") // Null-terminated protocol string
+		copy(buf[2:], cfg.Transport+"\x00") // Null-terminated transport string
 	} else {
 		copy(buf, data)
 	}
@@ -87,12 +87,12 @@ func decodeData(data []byte) (uint16, string) {
 		logger.Error("Error decoding port from data", "error", err)
 		return 0, ""
 	}
-	protocol := string(decBuf[2:])
-	idx := strings.IndexByte(protocol, 0)
+	transport := string(decBuf[2:])
+	idx := strings.IndexByte(transport, 0)
 	if idx != -1 {
-		protocol = protocol[:idx] // Remove null terminator and any trailing garbage
+		transport = transport[:idx] // Remove null terminator and any trailing garbage
 	}
-	return port, protocol
+	return port, transport
 }
 
 func StartICMPCommonListen(isIPv4 bool) {
@@ -330,10 +330,10 @@ func GetICMPPort(addr net.IPAddr, secret string) (uint16, string) {
 			if echo, ok := rm.Body.(*icmp.Echo); ok {
 				if echo.ID == id && echo.Seq == 1 {
 					logger.Debug("Received valid ICMP Echo Reply with port request from", "peer", peer)
-					port, protocol := decodeData(echo.Data)
+					port, transport := decodeData(echo.Data)
 					if port != 0 {
-						logger.Debug("Received server info", "peer", peer, "port", port, "protocol", protocol)
-						return port, protocol
+						logger.Debug("Received server info", "peer", peer, "port", port, "transport", transport)
+						return port, transport
 					}
 					// Ignore the packet
 					continue

@@ -17,26 +17,26 @@ import (
 	"github.com/sem-hub/snake-net/internal/network/transport"
 )
 
-func CreateTransport(protocol string, secret string) transport.Transport {
+func CreateTransport(name string, secret string) transport.Transport {
 	logger := configs.GetLogger("protocol")
 	// Check if transport is available
-	if !transport.IsTransportAvailable(protocol) {
-		logger.Fatal("Transport " + protocol + " is not available. Available transports: " +
+	if !transport.IsTransportAvailable(name) {
+		logger.Fatal("Transport " + name + " is not available. Available transports: " +
 			strings.Join(transport.GetAvailableTransports(), ", "))
 	}
 
-	logger.Info("Using transport: " + strings.ToUpper(protocol))
+	logger.Info("Using transport: " + strings.ToUpper(name))
 
 	var err error
 	var t transport.Transport
 	// Create transport based on protocol
-	if protocol == "kcp" {
+	if name == "kcp" {
 		// KCP requires a key
 		sum256 := sha256.Sum256([]byte(secret))
 		kcpKey := sum256[:]
-		t, err = transport.NewTransportByName(protocol, kcpKey)
+		t, err = transport.NewTransportByName(name, kcpKey)
 	} else {
-		t, err = transport.NewTransportByName(protocol)
+		t, err = transport.NewTransportByName(name)
 	}
 
 	if err != nil {
@@ -54,10 +54,10 @@ func Start(ctx context.Context) {
 	}
 
 	logger := configs.GetLogger("protocol")
-	remoteAddr, protocol := cfg.RemoteAddr, cfg.Protocol
+	remoteAddr, transport := cfg.RemoteAddr, cfg.Transport
 	tunAddrs, engine, signEngine := cfg.TunAddrs, cfg.Engine, cfg.SignEngine
 	for ctx.Err() == nil {
-		cfg.RemoteAddr, cfg.Protocol = remoteAddr, protocol
+		cfg.RemoteAddr, cfg.Transport = remoteAddr, transport
 		cfg.TunAddrs, cfg.Engine, cfg.SignEngine = tunAddrs, engine, signEngine
 		resolveAndProcess(ctx)
 		if ctx.Err() != nil {
@@ -97,7 +97,7 @@ func resolveAndProcess(ctx context.Context) {
 		}
 	}
 
-	t := CreateTransport(cfg.Protocol, cfg.Secret)
+	t := CreateTransport(cfg.Transport, cfg.Secret)
 	if !cfg.IsServer {
 		defer func() {
 			if err := t.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
@@ -110,7 +110,7 @@ func resolveAndProcess(ctx context.Context) {
 		logger.Fatal("Transport is not encrypted and no cipher/signature engine is specified.")
 	}
 
-	logger.Debug("URI", "Protocol", cfg.Protocol, "address", host, "port", port)
+	logger.Debug("URI", "Transport", cfg.Transport, "address", host, "port", port)
 
 	if strings.HasPrefix((host), "[") && strings.HasSuffix(host, "]") {
 		host = host[1 : len(host)-1]
@@ -242,13 +242,13 @@ func resolveAndProcess(ctx context.Context) {
 				}
 				port = int(portNo)
 				logger.Info("Got port from server", "port", port, "protocol", protocol)
-				if protocol != cfg.Protocol {
-					logger.Info("Protocol changed. Recreating transport with a new", "protocol", protocol)
-					cfg.Protocol = protocol
+				if protocol != cfg.Transport {
+					logger.Info("Transport changed. Recreating transport with a new", "transport", protocol)
+					cfg.Transport = protocol
 					if err := t.Close(); err != nil {
 						logger.Error("Transport close error", "error", err)
 					}
-					t = CreateTransport(cfg.Protocol, cfg.Secret)
+					t = CreateTransport(cfg.Transport, cfg.Secret)
 				}
 			}
 			if port == 0 && !cfg.Discovery {
@@ -292,7 +292,7 @@ func resolveAndProcess(ctx context.Context) {
 				if err := t.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 					logger.Error("Transport close error", "error", err)
 				}
-				t = CreateTransport(cfg.Protocol, cfg.Secret)
+				t = CreateTransport(cfg.Transport, cfg.Secret)
 				if tryNo == len(ips)-1 {
 					tryNo = -1
 				}
@@ -344,7 +344,7 @@ func resolveAndProcess(ctx context.Context) {
 					if err := t.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 						logger.Error("Transport close error", "error", err)
 					}
-					t = CreateTransport(cfg.Protocol, cfg.Secret)
+					t = CreateTransport(cfg.Transport, cfg.Secret)
 					if tryNo == len(ips)-1 {
 						tryNo = -1
 					}

@@ -21,6 +21,7 @@ type Main struct {
 	IsServer   bool   `toml:"server"`
 	DefaultLog string `toml:"default_log"`
 	Secret     string `toml:"secret"`
+	Transport  string `toml:"transport"`
 	Protocol   string `toml:"protocol"`
 	APIPort    int    `toml:"api_port"`
 	RemoteAddr string `toml:"remote_addr"`
@@ -65,7 +66,7 @@ type Log struct {
 	File      string `toml:"file"`
 	NoColor   bool   `toml:"nocolor"`
 	Main      string `toml:"main"`
-	Protocol  string `toml:"protocol"`
+	Protocol  string `toml:"protocol"` // Obsolated. Panic if used
 	Network   string `toml:"network"`
 	Crypt     string `toml:"crypt"`
 	Clients   string `toml:"clients"`
@@ -81,7 +82,7 @@ type Log struct {
 type RuntimeConfig struct {
 	IsServer       bool
 	DefaultLog     string
-	Protocol       string
+	Transport      string
 	APIPort        int
 	RemoteAddr     string
 	RemotePort     uint16
@@ -133,7 +134,7 @@ func GetConfig() *RuntimeConfig {
 		config = &RuntimeConfig{
 			IsServer:       configFile.Main.IsServer,
 			DefaultLog:     configFile.Main.DefaultLog,
-			Protocol:       configFile.Main.Protocol,
+			Transport:      configFile.Main.Transport,
 			APIPort:        configFile.Main.APIPort,
 			RemoteAddr:     configFile.Main.RemoteAddr,
 			RemotePort:     configFile.Main.RemotePort,
