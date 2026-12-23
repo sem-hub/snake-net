@@ -14,7 +14,7 @@ const (
 	ReaskStartDelay    = 50 * time.Millisecond
 	ReaskInterval      = 150 * time.Millisecond
 	MaxReasksForClient = 3
-	MaxOOOPackets      = 100
+	MaxOOOPackets      = 1000
 	OOOPacketsForReask = 4
 	MaxLostPackets     = 5
 )
@@ -88,7 +88,7 @@ func (c *Client) processOOOP(n uint16, seq uint16, packet []byte, inReceiveBuffe
 		if _, exists := c.oooBuffer[seq]; !exists {
 			c.oooBuffer[seq] = append([]byte(nil), packet...)
 		} else {
-			c.logger.Warn("client ReadBuf: duplicate out-of-order packet. Drop.", "seq", seq,
+			c.logger.Error("client ReadBuf: duplicate out-of-order packet. Drop.", "seq", seq,
 				"expected", c.seqIn, "address", c.address)
 		}
 		if inReceiveBuffer {
@@ -100,12 +100,12 @@ func (c *Client) processOOOP(n uint16, seq uint16, packet []byte, inReceiveBuffe
 		if c.oooPackets == 1 {
 			missingSeq := c.seqIn
 			c.scheduleReaskTimerLocked(ReaskStartDelay, missingSeq, seq)
-			c.logger.Warn("client ReadBuf: first missing packet, setting reask timer", "missingSeq", missingSeq, "observedSeq", seq,
+			c.logger.Debug("client ReadBuf: first missing packet, setting reask timer", "missingSeq", missingSeq, "observedSeq", seq,
 				"address", c.address)
 		} else if c.ooopTimer != nil {
 			missingSeq := c.seqIn
 			c.scheduleReaskTimerLocked(ReaskInterval, missingSeq, seq)
-			c.logger.Warn("client ReadBuf: subsequent missing packet, resetting reask timer", "missingSeq", missingSeq, "observedSeq", seq,
+			c.logger.Debug("client ReadBuf: subsequent missing packet, resetting reask timer", "missingSeq", missingSeq, "observedSeq", seq,
 				"address", c.address)
 		}
 
@@ -115,7 +115,7 @@ func (c *Client) processOOOP(n uint16, seq uint16, packet []byte, inReceiveBuffe
 			c.stopReaskTimerLocked()
 			c.bufLock.Unlock()
 
-			c.logger.Warn("client ReadBuf: reached threshold for immediate reask", "missingSeq", missingSeq, "observedSeq", seq,
+			c.logger.Debug("client ReadBuf: reached threshold for immediate reask", "missingSeq", missingSeq, "observedSeq", seq,
 				"address", c.address)
 
 			err := c.AskForResend(missingSeq, seq)
@@ -129,7 +129,7 @@ func (c *Client) processOOOP(n uint16, seq uint16, packet []byte, inReceiveBuffe
 		//  if there are too many any out-of-order packets
 		if c.reaskedPackets[c.seqIn] >= MaxReasksForClient || c.oooPackets > MaxOOOPackets {
 			// Too many out of order packets, ignore the lost packet
-			c.logger.Warn("client ReadBuf: too many out of order packets, ignore the sequence number", "seq", c.seqIn,
+			c.logger.Error("client ReadBuf: too many out of order packets, ignore the sequence number", "seq", c.seqIn,
 				"oooPackets", c.oooPackets, "address", c.address)
 			c.stopReaskTimerLocked()
 			c.seqIn++
@@ -143,7 +143,7 @@ func (c *Client) processOOOP(n uint16, seq uint16, packet []byte, inReceiveBuffe
 			return nil, errors.New("too many out of order packets")
 		}
 	} else {
-		c.logger.Warn("client ReadBuf: duplicate. Drop.", "seq", seq, "expected", c.seqIn, "address", c.address)
+		c.logger.Error("client ReadBuf: duplicate. Drop.", "seq", seq, "expected", c.seqIn, "address", c.address)
 		if inReceiveBuffer {
 			c.removeThePacketFromBuffer(HEADER + int(n))
 		}

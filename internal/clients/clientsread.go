@@ -136,15 +136,32 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 		// If we need to wait for data
 		c.bufLock.Lock()
 		lastSize := 0
-		packet, inOOOBuffer := c.oooBuffer[c.seqIn]
-		for packet == nil && c.bufSize-c.bufOffset < neededSize {
+		var packet []byte
+		var inOOOBuffer bool
+		for {
+			packet, inOOOBuffer = c.oooBuffer[c.seqIn]
+			// Check if we have an out-of-order packet for the current sequence number.
+			//  And remove any nil packets for the current sequence number.
+			//  nil indicates that the packet was already processed (PacketNotFound processed immediately).
+			for inOOOBuffer && packet == nil {
+				delete(c.oooBuffer, c.seqIn)
+				c.seqIn++
+				if c.seqIn == 0 {
+					c.seqIn = 1
+				}
+				packet, inOOOBuffer = c.oooBuffer[c.seqIn]
+			}
+			// We have enought data. Proceed to process it.
+			if inOOOBuffer || c.bufSize-c.bufOffset >= neededSize {
+				break
+			}
 			if c.IsClosed() {
 				c.bufLock.Unlock()
 				return nil, errors.New("client is closed")
 			}
+			// We have not enought data in the buffer (c.bufSize-c.bufOffset < neededSize), wait for more
 			lastSize = c.bufSize
 			c.bufSignal.Wait()
-			packet, inOOOBuffer = c.oooBuffer[c.seqIn]
 		}
 		if !inOOOBuffer {
 			if c.bufSize-c.bufOffset < HEADER {
@@ -240,6 +257,7 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 					"expected", c.seqIn, "address", c.address, "oooPackets", c.oooPackets)
 			}
 			c.saveErrorMetrics(true)
+			// We need to process PacketNotFound command immediately here. It makes sence only for out-of-order state.
 			if (header.Flags & CmdMask) == PacketNotFound {
 				var msg transport.Message
 				if pooled {

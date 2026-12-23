@@ -31,6 +31,17 @@ func makeRawPacket(seq uint16, payload string) []byte {
 	return packet
 }
 
+func makeRawCommandPacket(seq uint16, command Cmd, payload []byte) []byte {
+	padded := crypt.Pad(payload)
+	packet := make([]byte, HEADER+len(padded))
+	binary.BigEndian.PutUint16(packet[0:2], uint16(len(padded)))
+	binary.BigEndian.PutUint16(packet[2:4], seq)
+	packet[4] = byte(command | NoEncryption | NoSignature)
+	binary.BigEndian.PutUint32(packet[5:9], crc32.ChecksumIEEE(packet[:5]))
+	copy(packet[HEADER:], padded)
+	return packet
+}
+
 func TestReadBufRestoresOutOfOrderPackets(t *testing.T) {
 	configs.GetConfigFile()
 	secrets, err := crypt.NewSecrets("aes-cbc", "secret", "ed25519")
@@ -63,6 +74,43 @@ func TestReadBufRestoresOutOfOrderPackets(t *testing.T) {
 	}
 	if client.bufOffset != 0 || client.bufSize != 0 {
 		t.Fatalf("receive buffer not empty: offset=%d size=%d", client.bufOffset, client.bufSize)
+	}
+}
+
+func TestPacketNotFoundSequenceIsSkippedOnlyAfterQueuedPackets(t *testing.T) {
+	configs.GetConfigFile()
+	secrets, err := crypt.NewSecrets("aes-cbc", "secret", "ed25519")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	networkTransport := &encryptedCaptureTransport{}
+	client := NewClient(netip.MustParseAddrPort("127.0.0.1:54324"), networkTransport)
+	client.AddSecretsToClient(secrets)
+	t.Cleanup(func() { _ = client.Close() })
+
+	notFoundPayload := resendCommandPayload(1, 3)
+	frames := append(makeRawPacket(3, "third"), makeRawCommandPacket(4, PacketNotFound|WithPadding, notFoundPayload)...)
+	frames = append(frames, makeRawPacket(2, "second")...)
+	frames = append(frames, makeRawPacket(5, "fifth")...)
+	copy(client.buf, frames)
+	client.bufSize = len(frames)
+
+	for i, want := range []string{"second", "third", "fifth"} {
+		got, err := client.ReadBuf(HEADER)
+		if err != nil {
+			t.Fatalf("ReadBuf %d: %v", i, err)
+		}
+		if string(got) != want {
+			t.Fatalf("ReadBuf %d = %q, want %q", i, got, want)
+		}
+	}
+
+	if client.seqIn != 6 {
+		t.Fatalf("expected sequence 6, got %d", client.seqIn)
+	}
+	if len(client.oooBuffer) != 0 {
+		t.Fatalf("out-of-order buffer still contains %d packets", len(client.oooBuffer))
 	}
 }
 

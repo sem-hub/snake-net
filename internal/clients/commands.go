@@ -147,7 +147,6 @@ func (c *Client) processCommand(command Cmd, data []byte, n uint16, packetSeq ui
 
 		c.logger.Warn("client asked to resend packet", "address", c.address, "seq", askSeq, "observedSeq", observedSeq)
 		var resendBuf transport.Message
-		shouldResend := false
 
 		dataSend, ok := c.sentBuffer.Find(func(index interface{}) bool {
 			buf := index.([]byte)
@@ -162,10 +161,14 @@ func (c *Client) processCommand(command Cmd, data []byte, n uint16, packetSeq ui
 		if ok {
 			buf := dataSend.([]byte)
 			resendBuf = append([]byte(nil), buf...)
-			shouldResend = true
 			c.logger.Debug("client resend prepared", "address", c.address, "seq", askSeq, "observedSeq", observedSeq)
+			//
+			err := c.enqueueResendToMainLoop(resendBuf, askSeq, observedSeq)
+			if err != nil {
+				c.logger.Error("process command resend enqueue failed", "address", c.address, "seq", askSeq, "error", err)
+			}
 		} else {
-			// We could not find the packet in sentBuffer. This all bellow for debug purpose to understand why.
+			// We could not find the packet in sentBuffer. Bellow for debug purpose to understand why.
 			c.saveErrorMetrics(false)
 			snapshot := c.sentBuffer.Snapshot()
 			minSeq := uint16(0)
@@ -220,6 +223,7 @@ func (c *Client) processCommand(command Cmd, data []byte, n uint16, packetSeq ui
 					"invalidPackets", invalidPackets)
 			}
 
+			// Send PacketNotFound command back to the server to indicate that the requested packet could not be found.
 			packetNotFoundPayload := resendCommandPayload(askSeq, observedSeq)
 			err = c.Write(&packetNotFoundPayload, PacketNotFound|WithPadding)
 			if err != nil {
@@ -228,12 +232,6 @@ func (c *Client) processCommand(command Cmd, data []byte, n uint16, packetSeq ui
 					"seq", askSeq,
 					"observedSeq", observedSeq,
 					"error", err)
-			}
-		}
-		if shouldResend {
-			err := c.enqueueResendToMainLoop(resendBuf, askSeq, observedSeq)
-			if err != nil {
-				c.logger.Error("process command resend enqueue failed", "address", c.address, "seq", askSeq, "error", err)
 			}
 		}
 		return nil, errReadBufContinue
@@ -273,6 +271,7 @@ func (c *Client) processCommand(command Cmd, data []byte, n uint16, packetSeq ui
 		nextSeq := askSeq + 1
 		if nextSeq == 0 {
 			nextSeq = 1
+			c.logger.Info("client ReadBuf: sequence number wrapped around", "address", c.address)
 		}
 
 		c.logger.Error("server did not find requested packet",
@@ -281,16 +280,23 @@ func (c *Client) processCommand(command Cmd, data []byte, n uint16, packetSeq ui
 			"observedSeq", observedSeq)
 
 		c.bufLock.Lock()
-		if _, ok := c.oooBuffer[packetSeq]; ok {
-			delete(c.oooBuffer, packetSeq)
-			c.oooPackets--
+		if isSequenceAhead(packetSeq, c.seqIn) {
+			if c.oooBuffer == nil {
+				c.oooBuffer = make(map[uint16][]byte)
+			}
+			// This command was processed immediately to release the missing
+			// sequence, but its own sequence still has to advance in order.
+			c.oooBuffer[packetSeq] = nil
 		}
 		if c.ooopTimer != nil {
 			c.ooopTimer.Stop()
 			c.ooopTimer = nil
 		}
 		delete(c.reaskedPackets, askSeq)
-		c.seqIn = nextSeq
+		// Check for stale PacketNotFound. We always wait for c.SeqIn packet.
+		if askSeq == c.seqIn {
+			c.seqIn = nextSeq
+		}
 		c.bufLock.Unlock()
 
 		return nil, errReadBufContinue
