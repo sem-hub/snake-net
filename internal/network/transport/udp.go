@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-type UdpTransport struct {
+type UDPTransport struct {
 	TransportData
 	mainConn         *net.UDPConn
 	connectedClients map[netip.AddrPort]bool // This field is used to track active clients.
@@ -44,12 +44,12 @@ func (q *udpPacketQueue) pop() Message {
 
 func init() {
 	RegisterTransport("udp", func(args ...interface{}) (Transport, error) {
-		return NewUdpTransport(), nil
+		return NewUDPTransport(), nil
 	})
 }
 
-func NewUdpTransport() *UdpTransport {
-	udpTransport := UdpTransport{
+func NewUDPTransport() *UDPTransport {
+	udpTransport := UDPTransport{
 		TransportData:    *NewTransport(),
 		mainConn:         nil,
 		connectedClients: make(map[netip.AddrPort]bool),
@@ -62,23 +62,23 @@ func NewUdpTransport() *UdpTransport {
 	return &udpTransport
 }
 
-func (udp *UdpTransport) GetName() string {
+func (udp *UDPTransport) GetName() string {
 	return "udp"
 }
 
-func (udp *UdpTransport) GetType() string {
+func (udp *UDPTransport) GetType() string {
 	return "datagram"
 }
 
-func (udp *UdpTransport) WireProtocol() string {
+func (udp *UDPTransport) WireProtocol() string {
 	return "udp"
 }
 
-func (udp *UdpTransport) IsEncrypted() bool {
+func (udp *UDPTransport) IsEncrypted() bool {
 	return false
 }
 
-func (udp *UdpTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort,
+func (udp *UDPTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort,
 	callback func(Transport, netip.AddrPort)) error {
 
 	if mode == "server" {
@@ -109,7 +109,7 @@ func (udp *UdpTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort,
 	return nil
 }
 
-func (udp *UdpTransport) runReadLoop(callback func(Transport, netip.AddrPort)) {
+func (udp *UDPTransport) runReadLoop(callback func(Transport, netip.AddrPort)) {
 	for {
 		newConnection := false
 		buf := udp.acquireReceiveBuffer()
@@ -160,7 +160,7 @@ func (udp *UdpTransport) runReadLoop(callback func(Transport, netip.AddrPort)) {
 	udp.logger.Debug("UDP runReadLoop returns")
 }
 
-func (udp *UdpTransport) Send(addrPort netip.AddrPort, msg *Message) error {
+func (udp *UDPTransport) Send(addrPort netip.AddrPort, msg *Message) error {
 	n := len(*msg)
 
 	if udp.logger.DebugEnabled() {
@@ -175,7 +175,7 @@ func (udp *UdpTransport) Send(addrPort netip.AddrPort, msg *Message) error {
 	}
 	return nil
 }
-func (udp *UdpTransport) Receive(addrPort netip.AddrPort) (Message, int, error) {
+func (udp *UDPTransport) Receive(addrPort netip.AddrPort) (Message, int, error) {
 	// If we have buffered packets for this addr
 	var queue *udpPacketQueue
 
@@ -215,11 +215,11 @@ func (udp *UdpTransport) Receive(addrPort netip.AddrPort) (Message, int, error) 
 	return buf, len(buf), nil
 }
 
-func (udp *UdpTransport) Release(msg Message) {
+func (udp *UDPTransport) Release(msg Message) {
 	udp.releaseReceiveBuffer(msg)
 }
 
-func (udp *UdpTransport) acquireReceiveBuffer() []byte {
+func (udp *UDPTransport) acquireReceiveBuffer() []byte {
 	select {
 	case buf := <-udp.receiveBufPool:
 		return buf[:cap(buf)]
@@ -228,14 +228,14 @@ func (udp *UdpTransport) acquireReceiveBuffer() []byte {
 	}
 }
 
-func (udp *UdpTransport) releaseReceiveBuffer(buf []byte) {
+func (udp *UDPTransport) releaseReceiveBuffer(buf []byte) {
 	select {
 	case udp.receiveBufPool <- buf[:cap(buf)]:
 	default:
 	}
 }
 
-func (udp *UdpTransport) CloseClient(addrPort netip.AddrPort) error {
+func (udp *UDPTransport) CloseClient(addrPort netip.AddrPort) error {
 	udp.logger.Debug("UDP CloseClient", "address", addrPort)
 	udp.packetBufLock.Lock()
 	delete(udp.connectedClients, addrPort)
@@ -245,7 +245,7 @@ func (udp *UdpTransport) CloseClient(addrPort netip.AddrPort) error {
 	return nil
 }
 
-func (udp *UdpTransport) Close() error {
+func (udp *UDPTransport) Close() error {
 	udp.logger.Info("UDP Transport Close")
 	if udp.mainConn != nil {
 		err := udp.mainConn.Close()

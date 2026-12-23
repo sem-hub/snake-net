@@ -15,7 +15,7 @@ import (
 	"github.com/sem-hub/snake-net/internal/configs"
 )
 
-type TlsTransport struct {
+type TLSTransport struct {
 	TransportData
 	mainConn net.Conn
 	conn     map[netip.AddrPort]net.Conn
@@ -25,12 +25,12 @@ type TlsTransport struct {
 
 func init() {
 	RegisterTransport("tls", func(args ...interface{}) (Transport, error) {
-		return NewTlsTransport(), nil
+		return NewTLSTransport(), nil
 	})
 }
 
-func NewTlsTransport() *TlsTransport {
-	return &TlsTransport{
+func NewTLSTransport() *TLSTransport {
+	return &TLSTransport{
 		TransportData: *NewTransport(),
 		mainConn:      nil,
 		conn:          make(map[netip.AddrPort]net.Conn),
@@ -39,30 +39,30 @@ func NewTlsTransport() *TlsTransport {
 	}
 }
 
-func (tls *TlsTransport) GetName() string {
+func (tls *TLSTransport) GetName() string {
 	return "tls"
 }
 
-func (tls *TlsTransport) GetType() string {
+func (tls *TLSTransport) GetType() string {
 	return "stream"
 }
 
-func (tls *TlsTransport) WireProtocol() string {
+func (tls *TLSTransport) WireProtocol() string {
 	return "tcp"
 }
 
-func (tls *TlsTransport) IsEncrypted() bool {
+func (tls *TLSTransport) IsEncrypted() bool {
 	return true
 }
 
-func (tls *TlsTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort,
+func (tls *TLSTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort,
 	callback func(Transport, netip.AddrPort)) error {
 	cert, err := getCert()
 	if err != nil {
-		return errors.New("cannot load TLS certificate and key files")
+		return errors.New("cannot load TLS certificate and key files: " + err.Error())
 	}
 
-	tlsCfg := buildTlsConfig(cert)
+	tlsCfg := buildTLSConfig(cert)
 
 	if mode == "server" {
 		// Do not block
@@ -91,7 +91,7 @@ func (tls *TlsTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort,
 	return nil
 }
 
-func (tls *TlsTransport) dialUTLS(network, addr string, cfg *mtls.Config) (net.Conn, error) {
+func (tls *TLSTransport) dialUTLS(network, addr string, cfg *mtls.Config) (net.Conn, error) {
 	rawConn, err := net.Dial(network, addr)
 	if err != nil {
 		return nil, err
@@ -123,7 +123,7 @@ func (tls *TlsTransport) dialUTLS(network, addr string, cfg *mtls.Config) (net.C
 		NextProtos:         cfg.NextProtos,
 	}
 
-	fingerprint := configs.GetConfig().TlsFingerprint
+	fingerprint := configs.GetConfig().Fingerprint
 	clientHelloID, ok := parseUTLSClientHelloID(fingerprint)
 	if !ok {
 		tls.logger.Warn("Unknown uTLS fingerprint, fallback to chrome",
@@ -167,7 +167,7 @@ func parseUTLSClientHelloID(v string) (utls.ClientHelloID, bool) {
 	}
 }
 
-func (tls *TlsTransport) listen(addrPort string, cfg *mtls.Config, callback func(Transport, netip.AddrPort)) error {
+func (tls *TLSTransport) listen(addrPort string, cfg *mtls.Config, callback func(Transport, netip.AddrPort)) error {
 	tls.logger.Info("Listen for connection", "on", addrPort)
 	listen, err := mtls.Listen("tcp", addrPort, cfg)
 	if err != nil {
@@ -200,7 +200,7 @@ func (tls *TlsTransport) listen(addrPort string, cfg *mtls.Config, callback func
 	return nil
 }
 
-func (tls *TlsTransport) Send(addr netip.AddrPort, buf *Message) error {
+func (tls *TLSTransport) Send(addr netip.AddrPort, buf *Message) error {
 	tls.connLock.RLock()
 	tlsconn, ok := tls.conn[addr]
 	tls.connLock.RUnlock()
@@ -222,7 +222,7 @@ func (tls *TlsTransport) Send(addr netip.AddrPort, buf *Message) error {
 	return nil
 }
 
-func (tls *TlsTransport) Receive(addr netip.AddrPort) (Message, int, error) {
+func (tls *TLSTransport) Receive(addr netip.AddrPort) (Message, int, error) {
 	tls.connLock.RLock()
 	tlsconn, ok := tls.conn[addr]
 	b, okBuf := tls.readBuf[addr]
@@ -246,7 +246,7 @@ func (tls *TlsTransport) Receive(addr netip.AddrPort) (Message, int, error) {
 	return msg, l, nil
 }
 
-func (tls *TlsTransport) CloseClient(addr netip.AddrPort) error {
+func (tls *TLSTransport) CloseClient(addr netip.AddrPort) error {
 	tls.logger.Debug("TLS CloseClient", "addr", addr)
 	tls.connLock.RLock()
 	tlsconn, ok := tls.conn[addr]
@@ -267,7 +267,7 @@ func (tls *TlsTransport) CloseClient(addr netip.AddrPort) error {
 	return nil
 }
 
-func (tls *TlsTransport) Close() error {
+func (tls *TLSTransport) Close() error {
 	tls.logger.Info("TLS Transport Close")
 	if tls.mainConn != nil {
 		err := tls.mainConn.Close()

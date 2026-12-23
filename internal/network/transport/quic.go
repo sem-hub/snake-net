@@ -63,7 +63,7 @@ func (quic *QuicTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort
 		return errors.New("cannot load TLS certificate and key files")
 	}
 
-	tlsCfg := buildTlsConfig(cert)
+	tlsCfg := buildTLSConfig(cert)
 	tlsCfg.MinVersion = tls.VersionTLS13
 	tlsCfg.NextProtos = []string{"quic-protocol"}
 

@@ -280,7 +280,7 @@ func main() {
 		}
 	}
 	if clientID != "" {
-		cfg.Main.ClientId = clientID
+		cfg.Main.ClientID = clientID
 	}
 	if secret != "" {
 		cfg.Main.Secret = secret
@@ -318,13 +318,13 @@ func main() {
 		}
 	}
 	if cert != "" {
-		cfg.Tls.CertFile = cert
+		cfg.TLS.CertFile = cert
 	}
 	if privKey != "" {
-		cfg.Tls.KeyFile = privKey
+		cfg.TLS.KeyFile = privKey
 	}
 	if fingerprint != "" {
-		cfg.Tls.Fingerprint = fingerprint
+		cfg.TLS.Fingerprint = fingerprint
 	}
 	if socks5Port != 0 {
 		cfg.Socks5.Port = socks5Port
@@ -473,10 +473,10 @@ func main() {
 		logger.Fatal("At least one TUN address (CIDR) is mandatory for server")
 	}
 
-	if cfg.Main.ClientId == "" && !cfg.Main.IsServer {
+	if cfg.Main.ClientID == "" && !cfg.Main.IsServer {
 		uuid := uuid.New()
-		cfg.Main.ClientId = uuid.String()
-		logger.Info("Generated Client ID", "id", cfg.Main.ClientId)
+		cfg.Main.ClientID = uuid.String()
+		logger.Info("Generated Client ID", "id", cfg.Main.ClientID)
 	}
 	// ================== Configuration parsed ==================
 

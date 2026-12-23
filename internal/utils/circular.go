@@ -1,3 +1,4 @@
+// Package utils provides utility functions and types for general-purpose operations, including circular buffers.
 package utils
 
 import (

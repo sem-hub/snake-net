@@ -78,7 +78,7 @@ func IsModeSupported(mode string) bool {
 	return exists
 }
 
-// Engine factory
+// EngineConstructor is an engine factory
 type EngineConstructor func(sharedSecret []byte, keySize int, mode string) (CryptoEngine, error)
 
 var (

@@ -1,3 +1,4 @@
+// Package utils provides utility functions and types for network operations, including CIDR handling.
 package utils
 
 import (

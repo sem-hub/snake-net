@@ -39,7 +39,7 @@ func BenchmarkUdpPacketQueue(b *testing.B) {
 
 func BenchmarkUdpReceiveBufferPool(b *testing.B) {
 	configs.GetConfigFile()
-	transport := NewUdpTransport()
+	transport := NewUDPTransport()
 	buffer := transport.acquireReceiveBuffer()
 	transport.releaseReceiveBuffer(buffer)
 	b.ReportAllocs()

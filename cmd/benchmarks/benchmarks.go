@@ -83,12 +83,12 @@ func drawData(keys []string, medEncrypt map[string]time.Duration, medDecrypt map
 	if err != nil {
 		panic(err)
 	}
-	s.GlyphStyle.Color = color.RGBA{R: 255, G: 128, B: 128, A: 255}
-	s1.GlyphStyle.Color = color.RGBA{R: 128, G: 128, B: 255, A: 255}
-	s.GlyphStyle.Radius = vg.Points(6)
-	s1.GlyphStyle.Radius = vg.Points(6)
-	s.GlyphStyle.Shape = draw.CircleGlyph{}
-	s1.GlyphStyle.Shape = draw.CircleGlyph{}
+	s.Color = color.RGBA{R: 255, G: 128, B: 128, A: 255}
+	s1.Color = color.RGBA{R: 128, G: 128, B: 255, A: 255}
+	s.Radius = vg.Points(6)
+	s1.Radius = vg.Points(6)
+	s.Shape = draw.CircleGlyph{}
+	s1.Shape = draw.CircleGlyph{}
 	p.Add(s, s1)
 	p.Legend.Add("Encrypt time", s)
 	p.Legend.Add("Decrypt time", s1)

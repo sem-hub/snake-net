@@ -1,3 +1,4 @@
+// Package crypt provides cryptographic secret management, including shared secret handling, encryption/decryption, and signature verification.
 package crypt
 
 import (
@@ -135,6 +136,7 @@ func (s *Secrets) GetSharedSecret() []byte {
 	return s.sharedSecret
 }
 
+// EncryptDecryptNoIV encrypts or decrypts data using a zero IV.
 // We just make zero IV and don't keep it. So len(data) == len(bufOut) (constant size and symmetric operation)
 func (s *Secrets) EncryptDecryptNoIV(data []byte) ([]byte, error) {
 	bufOut := make([]byte, len(data))

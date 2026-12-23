@@ -75,7 +75,7 @@ func getCert() (*mtls.Certificate, error) {
 	return &certFinal, nil
 }
 
-func buildTlsConfig(cert *mtls.Certificate) *mtls.Config {
+func buildTLSConfig(cert *mtls.Certificate) *mtls.Config {
 	cfg := &mtls.Config{
 		Certificates:       []mtls.Certificate{*cert},
 		InsecureSkipVerify: true,

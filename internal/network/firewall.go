@@ -1,3 +1,4 @@
+// Package network provides network-related utilities, including firewall management.
 package network
 
 import (

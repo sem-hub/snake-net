@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-type TcpTransport struct {
+type TCPTransport struct {
 	TransportData
 	mainConn *net.TCPConn
 	conn     map[netip.AddrPort]*net.TCPConn
@@ -20,12 +20,12 @@ type TcpTransport struct {
 
 func init() {
 	RegisterTransport("tcp", func(args ...interface{}) (Transport, error) {
-		return NewTcpTransport(), nil
+		return NewTCPTransport(), nil
 	})
 }
 
-func NewTcpTransport() *TcpTransport {
-	return &TcpTransport{
+func NewTCPTransport() *TCPTransport {
+	return &TCPTransport{
 		TransportData: *NewTransport(),
 		mainConn:      nil,
 		conn:          make(map[netip.AddrPort]*net.TCPConn),
@@ -34,23 +34,23 @@ func NewTcpTransport() *TcpTransport {
 	}
 }
 
-func (tcp *TcpTransport) GetName() string {
+func (tcp *TCPTransport) GetName() string {
 	return "tcp"
 }
 
-func (tcp *TcpTransport) GetType() string {
+func (tcp *TCPTransport) GetType() string {
 	return "stream"
 }
 
-func (tcp *TcpTransport) WireProtocol() string {
+func (tcp *TCPTransport) WireProtocol() string {
 	return "tcp"
 }
 
-func (tcp *TcpTransport) IsEncrypted() bool {
+func (tcp *TCPTransport) IsEncrypted() bool {
 	return false
 }
 
-func (tcp *TcpTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort,
+func (tcp *TCPTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort,
 	callback func(Transport, netip.AddrPort)) error {
 	if mode == "server" {
 		// Do not block
@@ -86,7 +86,7 @@ func (tcp *TcpTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort,
 	return nil
 }
 
-func (tcp *TcpTransport) listen(addrPort netip.AddrPort, callback func(Transport, netip.AddrPort)) error {
+func (tcp *TCPTransport) listen(addrPort netip.AddrPort, callback func(Transport, netip.AddrPort)) error {
 	tcp.logger.Info("Listen for connection", "on", addrPort.String())
 	listen, err := net.ListenTCP("tcp", net.TCPAddrFromAddrPort(addrPort))
 	if err != nil {
@@ -126,7 +126,7 @@ func (tcp *TcpTransport) listen(addrPort netip.AddrPort, callback func(Transport
 	return nil
 }
 
-func (tcp *TcpTransport) Send(addr netip.AddrPort, buf *Message) error {
+func (tcp *TCPTransport) Send(addr netip.AddrPort, buf *Message) error {
 	tcp.connLock.RLock()
 	tcpconn, ok := tcp.conn[addr]
 	tcp.connLock.RUnlock()
@@ -148,7 +148,7 @@ func (tcp *TcpTransport) Send(addr netip.AddrPort, buf *Message) error {
 	return nil
 }
 
-func (tcp *TcpTransport) Receive(addr netip.AddrPort) (Message, int, error) {
+func (tcp *TCPTransport) Receive(addr netip.AddrPort) (Message, int, error) {
 	tcp.connLock.RLock()
 	tcpconn, ok := tcp.conn[addr]
 	b, okBuf := tcp.readBuf[addr]
@@ -172,7 +172,7 @@ func (tcp *TcpTransport) Receive(addr netip.AddrPort) (Message, int, error) {
 	return msg, l, nil
 }
 
-func (tcp *TcpTransport) CloseClient(addr netip.AddrPort) error {
+func (tcp *TCPTransport) CloseClient(addr netip.AddrPort) error {
 	tcp.logger.Debug("TCP CloseClient", "addr", addr)
 	tcp.connLock.RLock()
 	tcpconn, ok := tcp.conn[addr]
@@ -192,7 +192,7 @@ func (tcp *TcpTransport) CloseClient(addr netip.AddrPort) error {
 	return nil
 }
 
-func (tcp *TcpTransport) Close() error {
+func (tcp *TCPTransport) Close() error {
 	tcp.logger.Info("TCP Transport Close")
 	if tcp.mainConn != nil {
 		err := tcp.mainConn.Close()

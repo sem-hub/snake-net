@@ -90,7 +90,7 @@ func (l *ColorLogger) Fatal(msg string, args ...any) {
 	l.Log(ctx, LevelFatal, msg, args...)
 	// Duplicate the log message to stdout if writing to a file
 	if configFile.Log.File != "" {
-		fmt.Fprintln(os.Stdout, "FATAL:", msg, args)
+		_, _ = fmt.Fprintln(os.Stdout, "FATAL:", msg, args)
 	}
 	os.Exit(1)
 }
@@ -242,11 +242,10 @@ func GetLogger(module string) *ColorLogger {
 		return logger
 	}
 	level := getLenvelByModule(module)
+
 	var out io.Writer
-	noColor := false
-	if configFile.Log.NoColor {
-		noColor = true
-	}
+	noColor := configFile.Log.NoColor
+
 	if configFile.Log.File != "" {
 		f, err := os.OpenFile(configFile.Log.File, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {

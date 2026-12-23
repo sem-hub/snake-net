@@ -1,3 +1,4 @@
+// Package transport provides abstractions and implementations for network transports.
 package transport
 
 import (
@@ -44,7 +45,7 @@ func NewTransport() *TransportData {
 
 func (*TransportData) Release(Message) {}
 
-// Transport factory
+// TransportConstructor is a transport factory
 type TransportConstructor func(args ...interface{}) (Transport, error)
 
 var (

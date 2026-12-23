@@ -36,7 +36,7 @@ func Identification(c *clients.Client) ([]utils.Cidr, []utils.Cidr, string, stri
 
 	// Prepare Hello message. It contains client ID, TUN addresses (optional) and crypto engine info (optional).
 	// If addresses and/or crypto engine info are missing, they will be get from the server.
-	msg := []byte("Hello " + cfg.ClientId)
+	msg := []byte("Hello " + cfg.ClientID)
 	for _, addr := range cfg.TunAddrs {
 		logger.Debug("Adding TUN address to identification", "addr", addr)
 		msg = append(msg, ' ')

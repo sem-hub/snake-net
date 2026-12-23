@@ -1,3 +1,4 @@
+// Package configs contains the configuration structures and runtime configuration for snake-net.
 package configs
 
 import (
@@ -10,7 +11,7 @@ import (
 // ConfigFile represents the structure of the configuration file
 type ConfigFile struct {
 	Main   *Main   `toml:"main"`
-	Tls    *Tls    `toml:"tls"`
+	TLS    *TLS    `toml:"tls"`
 	Tun    *Tun    `toml:"tun"`
 	Socks5 *Socks5 `toml:"socks5"`
 	Log    *Log    `toml:"log"`
@@ -28,7 +29,7 @@ type Main struct {
 	RemotePort uint16 `toml:"remote_port"`
 	LocalAddr  string `toml:"local_addr"`
 	LocalPort  uint16 `toml:"local_port"`
-	ClientId   string `toml:"id"`
+	ClientID   string `toml:"id"`
 	RetryDelay int    `toml:"retry_delay"`
 	Attempts   int    `toml:"attempts"`
 	Reconnect  bool   `toml:"reconnect"`
@@ -42,7 +43,7 @@ type Crypt struct {
 	SignEngine string `toml:"sign_engine"`
 }
 
-type Tls struct {
+type TLS struct {
 	CertFile    string `toml:"cert_file"`
 	KeyFile     string `toml:"priv_key_file"`
 	CAFile      string `toml:"ca_file"` // not implemented yet
@@ -91,12 +92,12 @@ type RuntimeConfig struct {
 	TunAddrs       []utils.Cidr
 	TunMTU         int
 	TunName        string
-	ClientId       string
+	ClientID       string
 	Secret         string
 	CertFile       string
 	KeyFile        string
 	CAFile         string
-	TlsFingerprint string
+	Fingerprint    string
 	Engine         string
 	Attempts       int
 	RetryDelay     int
@@ -123,7 +124,7 @@ func GetConfigFile() *ConfigFile {
 		configFile.Tun = &Tun{}
 		configFile.Log = &Log{}
 		configFile.Crypt = &Crypt{}
-		configFile.Tls = &Tls{}
+		configFile.TLS = &TLS{}
 		configFile.Socks5 = &Socks5{}
 	}
 	return configFile
@@ -143,7 +144,7 @@ func GetConfig() *RuntimeConfig {
 			TunAddrs:       []utils.Cidr{},
 			TunMTU:         configFile.Tun.MTU,
 			TunName:        configFile.Tun.Name,
-			ClientId:       configFile.Main.ClientId,
+			ClientID:       configFile.Main.ClientID,
 			Secret:         configFile.Main.Secret,
 			Engine:         configFile.Crypt.Engine,
 			Attempts:       configFile.Main.Attempts,
@@ -154,10 +155,10 @@ func GetConfig() *RuntimeConfig {
 			Socks5Port:     uint16(configFile.Socks5.Port),
 			Socks5Username: configFile.Socks5.Username,
 			Socks5Password: configFile.Socks5.Password,
-			CertFile:       configFile.Tls.CertFile,
-			KeyFile:        configFile.Tls.KeyFile,
-			CAFile:         configFile.Tls.CAFile,
-			TlsFingerprint: configFile.Tls.Fingerprint,
+			CertFile:       configFile.TLS.CertFile,
+			KeyFile:        configFile.TLS.KeyFile,
+			CAFile:         configFile.TLS.CAFile,
+			Fingerprint:    configFile.TLS.Fingerprint,
 			PreferIPv6:     configFile.Main.PreferIPv6,
 			PreferIPv4:     configFile.Main.PreferIPv4,
 			Discovery:      configFile.Main.Discovery,

@@ -1,6 +1,6 @@
 {
   "go.lintTool": "golangci-lint",
-  "go.lintOnSave": "package",
+  "go.lintOnSave": "workspace",
   "[go]": {
     "editor.formatOnSave": true,
     "editor.codeActionsOnSave": {
