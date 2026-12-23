@@ -139,7 +139,7 @@ func init() {
 	flag.BoolVar(&isServer, "server", false, "Server mode (otherwise client mode).")
 	flag.StringVar(&secret, "key", "", "Secret key.")
 	flag.StringVar(&clientID, "id", "", "Client ID.")
-	flag.StringVar(&transport, "transport", "", "Transport to use (tcp or udp). Overrides config file setting.")
+	flag.StringVar(&transport, "transport", "", "Transport to use (tcp, udp, quic, tls, dtls, kcp). Overrides config file setting.")
 	flag.StringVar(&name, "name", "", "Name of tun interface.")
 	flag.IntVar(&mtu, "mtu", network.DefaultMTU, "MTU size.")
 	flag.Var(&tunAddr, "tun", "Comma separated IPv4 and IPv6 Addresses (CIDR) for Tun interface.")
