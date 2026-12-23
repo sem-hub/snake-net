@@ -36,8 +36,8 @@ var (
 	mtu         int
 	tunAddr     cidrs
 	verbose     string
-	clientId    string
-	proto       string
+	clientID    string
+	transport   string
 	local       string
 	debug       bool
 	logLevel    logType
@@ -68,14 +68,13 @@ var flagAlias = map[string]string{
 	"cipher":      "e",
 	"fingerprint": "f",
 	"sign":        "g",
-	"id":          "i",
+	"tun":         "i",
 	"key":         "k",
 	"local":       "l",
 	"name":        "n",
-	"proto":       "p",
 	"retry":       "r",
 	"server":      "s",
-	"tun":         "t",
+	"transport":   "t",
 	"mtu":         "u",
 	"verbose":     "v",
 	"cert":        "C",
@@ -139,8 +138,8 @@ func init() {
 	flag.StringVar(&configFile, "config", "", "Path to config file.")
 	flag.BoolVar(&isServer, "server", false, "Server mode (otherwise client mode).")
 	flag.StringVar(&secret, "key", "", "Secret key.")
-	flag.StringVar(&clientId, "id", "", "Client ID.")
-	flag.StringVar(&proto, "proto", "", "Protocol to use (tcp or udp). Overrides config file setting.")
+	flag.StringVar(&clientID, "id", "", "Client ID.")
+	flag.StringVar(&transport, "transport", "", "Transport to use (tcp or udp). Overrides config file setting.")
 	flag.StringVar(&name, "name", "", "Name of tun interface.")
 	flag.IntVar(&mtu, "mtu", network.DefaultMTU, "MTU size.")
 	flag.Var(&tunAddr, "tun", "Comma separated IPv4 and IPv6 Addresses (CIDR) for Tun interface.")
@@ -165,6 +164,9 @@ func init() {
 	// Setup flag aliases
 	for from, to := range flagAlias {
 		flagSet := flag.Lookup(from)
+		if flagSet == nil {
+			log.Fatalf("Flag '%s' not found for alias '%s'", from, to)
+		}
 		flag.Var(flagSet.Value, to, fmt.Sprintf("alias to %s", flagSet.Name))
 	}
 }
@@ -192,7 +194,7 @@ func main() {
 	cfg = configs.GetConfigFile()
 	// Apply defaults
 	cfg.Main.IsServer = isServer
-	cfg.Main.Protocol = "tcp"
+	cfg.Main.Transport = "tcp"
 	cfg.Main.DefaultLog = "Info"
 	cfg.Main.APIPort = 0
 	cfg.Main.RetryDelay = retryDelay
@@ -227,12 +229,17 @@ func main() {
 		if err != nil {
 			log.Fatalln("Failed to decode config file: ", err)
 		}
+
+		if cfg.Main.Protocol != "" {
+			log.Fatalln("'protocol' field is obsolated and should not be used. Use 'transport' instead.")
+		}
+
 		// Convert to command line style address: URI. For later parsing.
 		if cfg.Main.IsServer {
-			addr = strings.ToLower(cfg.Main.Protocol+"://"+cfg.Main.LocalAddr) + ":" +
+			addr = strings.ToLower(cfg.Main.Transport+"://"+cfg.Main.LocalAddr) + ":" +
 				strconv.Itoa(int(cfg.Main.LocalPort))
 		} else {
-			addr = strings.ToLower(cfg.Main.Protocol+"://"+cfg.Main.RemoteAddr) + ":" +
+			addr = strings.ToLower(cfg.Main.Transport+"://"+cfg.Main.RemoteAddr) + ":" +
 				strconv.Itoa(int(cfg.Main.RemotePort))
 		}
 	}
@@ -272,8 +279,8 @@ func main() {
 			logger.Fatal("At least one TUN address (CIDR) is mandatory for server")
 		}
 	}
-	if clientId != "" {
-		cfg.Main.ClientId = clientId
+	if clientID != "" {
+		cfg.Main.ClientId = clientID
 	}
 	if secret != "" {
 		cfg.Main.Secret = secret
@@ -378,19 +385,19 @@ func main() {
 		logger.Fatal("retry_delay must be positive when reconnect is enabled")
 	}
 
-	proto_regex := `([A-Za-z]+)://`
-	ipv4_regex := `(?:[0-9]{1,3}[\.]){3}[0-9]{1,3}`
-	ipv6_regex := `\[(?:[0-9a-f]{0,4}:){1,7}[0-9a-f]{0,4}\]`
-	fqdn_regex := `(?:(?:(?:[a-z0-9][a-z0-9\-]*[a-z0-9])|[a-z0-9]+)\.)*(?:[a-z]+|xn\-\-[a-z0-9]+)\.?`
-	port_regex := `[0-9]{1,5}`
-	re := regexp.MustCompile(`(?:` + proto_regex + `)?((?:` + ipv4_regex + `)|(?:` + ipv6_regex + `)|(?:` + fqdn_regex + `))*(?::(` + port_regex + `))?`)
+	protoRegex := `([A-Za-z]+)://`
+	ipv4Regex := `(?:[0-9]{1,3}[\.]){3}[0-9]{1,3}`
+	ipv6Regex := `\[(?:[0-9a-f]{0,4}:){1,7}[0-9a-f]{0,4}\]`
+	fqdnRegex := `(?:(?:(?:[a-z0-9][a-z0-9\-]*[a-z0-9])|[a-z0-9]+)\.)*(?:[a-z]+|xn\-\-[a-z0-9]+)\.?`
+	portRegex := `[0-9]{1,5}`
+	re := regexp.MustCompile(`(?:` + protoRegex + `)?((?:` + ipv4Regex + `)|(?:` + ipv6Regex + `)|(?:` + fqdnRegex + `))*(?::(` + portRegex + `))?`)
 	if !re.MatchString(addr) {
 		logger.Fatal("Invalid Address: " + addr + ". proto://host:port format expected.")
 	}
 
 	m := re.FindStringSubmatch(addr)
 	if m[1] != "" {
-		cfg.Main.Protocol = strings.ToLower(m[1])
+		cfg.Main.Transport = strings.ToLower(m[1])
 	}
 	host := m[2]
 	port := 0
@@ -402,7 +409,7 @@ func main() {
 		}
 	}
 
-	logger.Debug("Parsed address", "protocol", cfg.Main.Protocol, "host", host, "port", port)
+	logger.Debug("Parsed address", "transport", cfg.Main.Transport, "host", host, "port", port)
 
 	if cfg.Main.IsServer {
 		cfg.Main.LocalAddr = host
@@ -412,8 +419,8 @@ func main() {
 		cfg.Main.RemotePort = uint16(port)
 	}
 
-	if proto != "" {
-		cfg.Main.Protocol = strings.ToLower(proto)
+	if transport != "" {
+		cfg.Main.Transport = strings.ToLower(transport)
 	}
 
 	if configFile != "" {

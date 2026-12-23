@@ -2,13 +2,13 @@
 server = false # true for server mode, false for client mode
 secret = "not_simply_password"      # secret key. Mandatory for both client and server modes.
 id = "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" # for client mode. Will be generated temporary if not specified
-protocol = "tcp"    # or "udp", "quic", "tls", "dtls", "kcp"
+transport = "tcp"    # or "udp", "quic", "tls", "dtls", "kcp"
 verbose = "Info"      # default log level for all modules, can be overridden by module-specific settings below
 remote_addr = "hostname.or.ip"  # mandatory for client mode
 remote_port = 12345 # 0 means to ask server for the port
 prefer_ipv6 = true  # prefer IPv6 addresses when resolving server name
 prefer_ipv4 = true  # prefer IPv4 addresses when resolving server name
-discovery = true        # server discovery protocol and port number
+discovery = true        # server discovery transport and port number
 #local_addr = "local.ip.address" # listen on the IP (for server mode)
 #local_port = 12345 # listen on the port (for server mode) 0 means to listen on a random port
 attempts = 1                    # Attempt count for first connection, 0 means infinity

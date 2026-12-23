@@ -60,7 +60,7 @@ Features:
 server = false # true for server mode, false for client mode
 secret = "not_simply_password"      # secret key. Mandatory for both client and server modes.
 id = "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" # for client mode. Will be generated temporary if not specified
-protocol = "tcp"    # or "udp", "quic", "tls", "dtls", "kcp"
+transport = "tcp"    # or "udp", "quic", "tls", "dtls", "kcp"
 verbose = "Info"    # default log level for all modules, can be overridden by module-specific settings below
 remote_addr = "hostname.or.ip"  # mandatory for client mode
 remote_port = 12345 # 0 means to ask server for the port
@@ -144,8 +144,8 @@ All command line flags overrides config file.
         Prefer IPv6 for remote address resolution.
 -privkey string
         Path to TLS/DTLS private key file (overrides config file).
--proto string
-        Protocol to use (tcp or udp). Overrides config file setting.
+-transport string
+        Transport to use (tcp or udp). Overrides config file setting.
 -retry int
         Delay in seconds between connection attempts. (default 5)
 -server
