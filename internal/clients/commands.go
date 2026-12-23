@@ -25,9 +25,18 @@ func getCommandName(command Cmd) string {
 		return "ShutdownNotify"
 	case AskForResend:
 		return "AskForResend"
+	case PacketNotFound:
+		return "PacketNotFound"
 	default:
 		return "UnknownCommand(" + hex.EncodeToString([]byte{byte(command)}) + ")"
 	}
+}
+
+func resendCommandPayload(seq uint16, observedSeq uint16) []byte {
+	data := make([]byte, 4)
+	binary.BigEndian.PutUint16(data[0:2], seq)
+	binary.BigEndian.PutUint16(data[2:4], observedSeq)
+	return data
 }
 
 func (c *Client) enqueueResendToMainLoop(buf transport.Message, askSeq uint16, observedSeq uint16) error {
@@ -52,7 +61,7 @@ func (c *Client) enqueueResendToMainLoop(buf transport.Message, askSeq uint16, o
 
 // Process special commands received from the client
 // Executed under bufLock. data excludes header: data + signature (if any)
-func (c *Client) processCommand(command Cmd, data []byte, n uint16, inReceiveBuffer bool) (transport.Message, error) {
+func (c *Client) processCommand(command Cmd, data []byte, n uint16, packetSeq uint16, inReceiveBuffer bool) (transport.Message, error) {
 	c.logger.Debug("processCommand", "command", getCommandName(command), "address", c.address, "dataLen", len(data), "n", n)
 	if inReceiveBuffer {
 		c.removeThePacketFromBuffer(HEADER + int(n))
@@ -210,6 +219,16 @@ func (c *Client) processCommand(command Cmd, data []byte, n uint16, inReceiveBuf
 					"bufferEmptyOrUnreadable", true,
 					"invalidPackets", invalidPackets)
 			}
+
+			packetNotFoundPayload := resendCommandPayload(askSeq, observedSeq)
+			err = c.Write(&packetNotFoundPayload, PacketNotFound|WithPadding)
+			if err != nil {
+				c.logger.Error("process command resend: failed to send PacketNotFound",
+					"address", c.address,
+					"seq", askSeq,
+					"observedSeq", observedSeq,
+					"error", err)
+			}
 		}
 		if shouldResend {
 			err := c.enqueueResendToMainLoop(resendBuf, askSeq, observedSeq)
@@ -217,6 +236,63 @@ func (c *Client) processCommand(command Cmd, data []byte, n uint16, inReceiveBuf
 				c.logger.Error("process command resend enqueue failed", "address", c.address, "seq", askSeq, "error", err)
 			}
 		}
+		return nil, errReadBufContinue
+	case PacketNotFound:
+		var dataDecrypted []byte
+		var err error
+
+		if !c.t.IsEncrypted() {
+			dataDecrypted, err = c.secrets.DecryptAndVerify(data, n, command)
+			if err != nil {
+				c.logger.Error("process command PacketNotFound: decrypt&verify error", "address", c.address, "error", err)
+				c.saveErrorMetrics(false)
+				return nil, err
+			}
+		} else {
+			dataDecrypted = data[:n]
+		}
+
+		if (command & WithPadding) != 0 {
+			dataDecrypted, err = crypt.UnPad(dataDecrypted)
+			if err != nil {
+				c.logger.Error("process command PacketNotFound: unpadding error", "address", c.address, "error", err)
+				c.saveErrorMetrics(false)
+				return nil, err
+			}
+		}
+
+		if len(dataDecrypted) != 4 {
+			err = errors.New("PacketNotFound payload must be 4 bytes")
+			c.logger.Error("process command PacketNotFound: invalid payload", "address", c.address, "len", len(dataDecrypted), "error", err)
+			c.saveErrorMetrics(false)
+			return nil, err
+		}
+
+		askSeq := binary.BigEndian.Uint16(dataDecrypted[0:2])
+		observedSeq := binary.BigEndian.Uint16(dataDecrypted[2:4])
+		nextSeq := askSeq + 1
+		if nextSeq == 0 {
+			nextSeq = 1
+		}
+
+		c.logger.Error("server did not find requested packet",
+			"address", c.address,
+			"seq", askSeq,
+			"observedSeq", observedSeq)
+
+		c.bufLock.Lock()
+		if _, ok := c.oooBuffer[packetSeq]; ok {
+			delete(c.oooBuffer, packetSeq)
+			c.oooPackets--
+		}
+		if c.ooopTimer != nil {
+			c.ooopTimer.Stop()
+			c.ooopTimer = nil
+		}
+		delete(c.reaskedPackets, askSeq)
+		c.seqIn = nextSeq
+		c.bufLock.Unlock()
+
 		return nil, errReadBufContinue
 	default:
 		c.saveErrorMetrics(false)

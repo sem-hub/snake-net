@@ -11,6 +11,7 @@ const (
 	AskForResend    = 3
 	Ping            = 4
 	Pong            = 5
+	PacketNotFound  = 6
 	// Flags
 	NoEncryption = 0x80
 	NoSignature  = 0x40
