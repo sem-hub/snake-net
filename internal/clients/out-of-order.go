@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"encoding/binary"
 	"errors"
 	"time"
 
@@ -10,16 +11,71 @@ import (
 )
 
 const (
-	ReaskInterval      = 50 * time.Millisecond
+	ReaskStartDelay    = 50 * time.Millisecond
+	ReaskInterval      = 150 * time.Millisecond
 	MaxReasksForClient = 3
 	MaxOOOPackets      = 100
+	OOOPacketsForReask = 4
+	MaxLostPackets     = 5
 )
 
-func (c *Client) reaskTimer(missingSeq uint16, observedSeq uint16) {
-	err := c.AskForResend(missingSeq, observedSeq)
+func (c *Client) stopReaskTimerLocked() {
+	c.reaskGeneration++
+	if c.ooopTimer != nil {
+		c.ooopTimer.Stop()
+		c.ooopTimer = nil
+	}
+}
+
+func (c *Client) scheduleReaskTimerLocked(delay time.Duration, missingSeq uint16, observedSeq uint16) {
+	c.stopReaskTimerLocked()
+	generation := c.reaskGeneration
+	c.ooopTimer = time.AfterFunc(delay, func() {
+		c.reaskTimer(generation, missingSeq, observedSeq)
+	})
+}
+
+func (c *Client) reaskTimer(generation uint64, missingSeq uint16, observedSeq uint16) {
+	c.bufLock.Lock()
+	if generation != c.reaskGeneration ||
+		c.seqIn != missingSeq ||
+		c.oooPackets == 0 ||
+		c.reaskedPackets[missingSeq] >= MaxReasksForClient {
+		c.bufLock.Unlock()
+		return
+	}
+	c.reaskedPackets[missingSeq]++
+	oooPackets := c.oooPackets
+	c.bufLock.Unlock()
+
+	err := c.sendAskForResend(missingSeq, observedSeq, oooPackets)
 	if err != nil {
 		c.logger.Error("reaskTimer: Error when ask a packet for retransmittion", "error", err, "seq", missingSeq)
 	}
+}
+
+func isSequenceAhead(seq, expected uint16) bool {
+	distance := seq - expected
+	return distance != 0 && distance < 1<<15
+}
+
+func (c *Client) AskForResend(seq uint16, observedSeq uint16) error {
+	c.bufLock.Lock()
+	c.reaskedPackets[seq]++
+	oooPackets := c.oooPackets
+	c.bufLock.Unlock()
+
+	return c.sendAskForResend(seq, observedSeq, oooPackets)
+}
+
+func (c *Client) sendAskForResend(seq uint16, observedSeq uint16, oooPackets int) error {
+	c.logger.Warn("client AskForResend", "address", c.address, "seq", seq,
+		"observedSeq", observedSeq, "oooPackets", oooPackets)
+
+	buf := make([]byte, 4)
+	binary.BigEndian.PutUint16(buf[0:2], seq)
+	binary.BigEndian.PutUint16(buf[2:4], observedSeq)
+	return c.Write(&buf, AskForResend|WithPadding)
 }
 
 // Process special out-of-order packets received from the client
@@ -39,24 +95,43 @@ func (c *Client) processOOOP(n uint16, seq uint16, packet []byte, inReceiveBuffe
 			c.removeThePacketFromBuffer(HEADER + int(n))
 		}
 
-		// Did not find any packet in buffer. Wait for it to arrive or for the reask timer to trigger.
-		if c.oooPackets == 0 {
+		c.oooPackets++
+		// This is the first out-of-order packet, set a timer for sending Reask packet.
+		if c.oooPackets == 1 {
 			missingSeq := c.seqIn
-			c.ooopTimer = time.AfterFunc(ReaskInterval, func() { c.reaskTimer(missingSeq, seq) })
-			c.logger.Warn("client ReadBuf: missing packet, setting reask timer", "missingSeq", missingSeq, "observedSeq", seq,
+			c.scheduleReaskTimerLocked(ReaskStartDelay, missingSeq, seq)
+			c.logger.Warn("client ReadBuf: first missing packet, setting reask timer", "missingSeq", missingSeq, "observedSeq", seq,
+				"address", c.address)
+		} else if c.ooopTimer != nil {
+			missingSeq := c.seqIn
+			c.scheduleReaskTimerLocked(ReaskInterval, missingSeq, seq)
+			c.logger.Warn("client ReadBuf: subsequent missing packet, resetting reask timer", "missingSeq", missingSeq, "observedSeq", seq,
 				"address", c.address)
 		}
 
-		c.oooPackets++
-		// Do not send a request if we have already reasked 3 times or if there are too many out-of-order packets
+		// Send immediatly if we already have enough out-of-order packets
+		if c.oooPackets == OOOPacketsForReask+1 {
+			missingSeq := c.seqIn
+			c.stopReaskTimerLocked()
+			c.bufLock.Unlock()
+
+			c.logger.Warn("client ReadBuf: reached threshold for immediate reask", "missingSeq", missingSeq, "observedSeq", seq,
+				"address", c.address)
+
+			err := c.AskForResend(missingSeq, seq)
+			if err != nil {
+				c.logger.Error("OOOP processing: Error when ask a packet for retransmittion", "error", err)
+			}
+			return nil, errReadBufContinue
+		}
+
+		// Ignore the lost packet if we have already reasked for this packet MaxReasksForClient times or
+		//  if there are too many any out-of-order packets
 		if c.reaskedPackets[c.seqIn] >= MaxReasksForClient || c.oooPackets > MaxOOOPackets {
 			// Too many out of order packets, ignore the lost packet
 			c.logger.Warn("client ReadBuf: too many out of order packets, ignore the sequence number", "seq", c.seqIn,
 				"oooPackets", c.oooPackets, "address", c.address)
-			if c.ooopTimer != nil {
-				c.ooopTimer.Stop()
-				c.ooopTimer = nil
-			}
+			c.stopReaskTimerLocked()
 			c.seqIn++
 			if c.seqIn == 0 {
 				c.seqIn = 1
@@ -75,26 +150,4 @@ func (c *Client) processOOOP(n uint16, seq uint16, packet []byte, inReceiveBuffe
 	}
 	c.bufLock.Unlock()
 	return nil, errReadBufContinue
-}
-
-func isSequenceAhead(seq, expected uint16) bool {
-	distance := seq - expected
-	return distance != 0 && distance < 1<<15
-}
-
-func (c *Client) AskForResend(seq uint16, observedSeq uint16) error {
-	c.bufLock.Lock()
-	c.reaskedPackets[seq]++
-	oooPackets := c.oooPackets
-	c.bufLock.Unlock()
-
-	c.logger.Warn("client AskForResend", "address", c.address, "seq", seq,
-		"observedSeq", observedSeq, "oooPackets", oooPackets)
-
-	buf := make([]byte, 4)
-	buf[0] = byte(seq >> 8)
-	buf[1] = byte(seq & 0xff)
-	buf[2] = byte(observedSeq >> 8)
-	buf[3] = byte(observedSeq & 0xff)
-	return c.Write(&buf, AskForResend|WithPadding)
 }

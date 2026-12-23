@@ -4,7 +4,9 @@ import (
 	"encoding/binary"
 	"hash/crc32"
 	"net/netip"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/sem-hub/snake-net/internal/configs"
 	"github.com/sem-hub/snake-net/internal/crypt"
@@ -114,6 +116,41 @@ func TestSequenceAheadAcrossWrap(t *testing.T) {
 	}
 	if isSequenceAhead(65535, 1) {
 		t.Fatal("sequence 65535 should not be ahead of 1")
+	}
+}
+
+func TestStaleReaskTimerDoesNotRequestOutdatedSequence(t *testing.T) {
+	client := Client{
+		bufLock:         &sync.Mutex{},
+		seqIn:           42,
+		oooPackets:      1,
+		reaskGeneration: 2,
+		reaskedPackets:  make(map[uint16]int),
+	}
+
+	client.reaskTimer(1, 42, 43)
+
+	if got := client.reaskedPackets[42]; got != 0 {
+		t.Fatalf("stale timer incremented resend count to %d", got)
+	}
+}
+
+func TestReschedulingReaskTimerInvalidatesPreviousCallback(t *testing.T) {
+	client := Client{
+		bufLock:        &sync.Mutex{},
+		reaskedPackets: make(map[uint16]int),
+	}
+
+	client.bufLock.Lock()
+	client.scheduleReaskTimerLocked(time.Hour, 10, 11)
+	firstGeneration := client.reaskGeneration
+	client.scheduleReaskTimerLocked(time.Hour, 10, 12)
+	secondGeneration := client.reaskGeneration
+	client.stopReaskTimerLocked()
+	client.bufLock.Unlock()
+
+	if firstGeneration == secondGeneration {
+		t.Fatal("rescheduling did not invalidate the previous timer callback")
 	}
 }
 

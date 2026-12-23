@@ -249,10 +249,7 @@ func (c *Client) readBuf(reqSize int, pooled bool) (transport.Message, error) {
 			return nil, err
 		} else {
 			// Restore order, stop retransmission requests and reset OOO state.
-			if c.ooopTimer != nil {
-				c.ooopTimer.Stop()
-				c.ooopTimer = nil
-			}
+			c.stopReaskTimerLocked()
 			c.reaskedPackets[header.Seq] = 0
 			if c.oooPackets > 0 {
 				c.oooPackets = 0

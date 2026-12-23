@@ -35,35 +35,36 @@ const (
 )
 
 type Client struct {
-	logger         *configs.ColorLogger
-	address        netip.AddrPort
-	tunAddrs       []utils.Cidr
-	t              transport.Transport
-	state          atomic.Int32
-	secrets        *crypt.Secrets
-	buf            []byte
-	bufLock        *sync.Mutex
-	bufSignal      *sync.Cond
-	bufSize        int
-	bufOffset      int
-	seqIn          uint16 // always read/write under bufLock
-	seqOut         *atomic.Uint32
-	oooPackets     int
-	oooBuffer      map[uint16][]byte
-	ooopTimer      *time.Timer
-	reaskedPackets map[uint16]int
-	sentBuffer     *utils.CircularBuffer
-	sendQueueLock  sync.Mutex
-	sendQueue      chan sendRequest
-	prioSendQueue  chan sendRequest
-	sendLoopDone   chan struct{}
-	sendBufferPool chan []byte
-	readBufferPool chan []byte
-	closeOnce      sync.Once
-	closeErr       error
-	closed         atomic.Bool
-	id             string
-	pinger         *PingerClient
+	logger          *configs.ColorLogger
+	address         netip.AddrPort
+	tunAddrs        []utils.Cidr
+	t               transport.Transport
+	state           atomic.Int32
+	secrets         *crypt.Secrets
+	buf             []byte
+	bufLock         *sync.Mutex
+	bufSignal       *sync.Cond
+	bufSize         int
+	bufOffset       int
+	seqIn           uint16 // always read/write under bufLock
+	seqOut          *atomic.Uint32
+	oooPackets      int
+	oooBuffer       map[uint16][]byte
+	ooopTimer       *time.Timer
+	reaskGeneration uint64
+	reaskedPackets  map[uint16]int
+	sentBuffer      *utils.CircularBuffer
+	sendQueueLock   sync.Mutex
+	sendQueue       chan sendRequest
+	prioSendQueue   chan sendRequest
+	sendLoopDone    chan struct{}
+	sendBufferPool  chan []byte
+	readBufferPool  chan []byte
+	closeOnce       sync.Once
+	closeErr        error
+	closed          atomic.Bool
+	id              string
+	pinger          *PingerClient
 	Metrics
 }
 
@@ -370,6 +371,7 @@ func (c *Client) Close() error {
 		close(c.sendLoopDone)
 		c.sendQueueLock.Unlock()
 		c.bufLock.Lock()
+		c.stopReaskTimerLocked()
 		c.bufSignal.Broadcast()
 		c.bufLock.Unlock()
 		c.closeErr = c.t.CloseClient(c.address)
