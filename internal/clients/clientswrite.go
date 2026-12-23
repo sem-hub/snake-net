@@ -105,7 +105,7 @@ func (c *Client) write(msg *transport.Message, cmd Cmd, wait bool) error {
 	if seq == 0 {
 		c.seqOut.Store(1)
 		seq = 1
-		c.logger.Warn("client Write sequence number wrapped around, resetting to", "seq", seq, "address", c.address)
+		c.logger.Info("client Write sequence number wrapped around", "seq", seq, "address", c.address)
 	}
 	req.seq = uint16(seq)
 
