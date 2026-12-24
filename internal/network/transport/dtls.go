@@ -81,14 +81,28 @@ func (dtls *DtlsTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort
 			family = "udp6"
 		}
 
-		// Connect to a DTLS server
+		packetConn, err := net.ListenUDP(family, nil)
+		if err != nil {
+			return errors.New("DTLS UDP listen error: " + err.Error())
+		}
+		dtls.setSocketBuffers(packetConn)
+
+		// Connect to a DTLS server.
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		dtlsConn, err := mdtls.Dial(family, net.UDPAddrFromAddrPort(rAddrPort), dtlsConfig)
+		dtlsConn, err := mdtls.ClientWithOptions(
+			packetConn,
+			net.UDPAddrFromAddrPort(rAddrPort),
+			mdtls.WithCertificates(dtlsConfig.Certificates...),
+			mdtls.WithInsecureSkipVerify(dtlsConfig.InsecureSkipVerify),
+			mdtls.WithExtendedMasterSecret(dtlsConfig.ExtendedMasterSecret),
+		)
 		if err != nil {
+			_ = packetConn.Close()
 			return errors.New("DTLS Dial error: " + err.Error())
 		}
 		if err = dtlsConn.HandshakeContext(ctx); err != nil {
+			_ = dtlsConn.Close()
 			return errors.New("DTLS Handshake error: " + err.Error())
 		}
 
@@ -108,7 +122,14 @@ func (dtls *DtlsTransport) Init(mode string, rAddrPort, lAddrPort netip.AddrPort
 
 func (dtls *DtlsTransport) listen(addrPort *net.UDPAddr, mdtlsConfig *mdtls.Config, callback func(Transport, netip.AddrPort)) error {
 	dtls.logger.Info("Listen for connection", "on", addrPort)
-	listen, err := mdtls.Listen("udp", addrPort, mdtlsConfig)
+	listen, err := mdtls.ListenWithOptions(
+		"udp",
+		addrPort,
+		mdtls.WithCertificates(mdtlsConfig.Certificates...),
+		mdtls.WithInsecureSkipVerify(mdtlsConfig.InsecureSkipVerify),
+		mdtls.WithExtendedMasterSecret(mdtlsConfig.ExtendedMasterSecret),
+		mdtls.WithListenConfig(net.ListenConfig{Control: setDTLSSocketBuffers}),
+	)
 	if err != nil {
 		return err
 	}
@@ -157,6 +178,15 @@ func (dtls *DtlsTransport) listen(addrPort *net.UDPAddr, mdtlsConfig *mdtls.Conf
 		dtls.logger.Error("listen Close", "error", errClose)
 	}
 	return nil
+}
+
+func (dtls *DtlsTransport) setSocketBuffers(conn *net.UDPConn) {
+	if err := conn.SetReadBuffer(udpSocketBufferSize); err != nil {
+		dtls.logger.Warn("DTLS SetReadBuffer failed", "error", err, "size", udpSocketBufferSize)
+	}
+	if err := conn.SetWriteBuffer(udpSocketBufferSize); err != nil {
+		dtls.logger.Warn("DTLS SetWriteBuffer failed", "error", err, "size", udpSocketBufferSize)
+	}
 }
 
 func (dtls *DtlsTransport) Send(addr netip.AddrPort, buf *Message) error {

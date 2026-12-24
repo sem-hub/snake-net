@@ -240,3 +240,14 @@ func TestSafeTunMTUNonUDPUnchanged(t *testing.T) {
 		t.Fatalf("non-UDP MTU = %d, want 1420", got)
 	}
 }
+
+func TestSafeTunMTUDTLSIncludesRecordOverhead(t *testing.T) {
+	dtls := &captureTransport{protocolName: "dtls"}
+
+	if got := SafeTunMTU(1500, dtls, false, nil); got != 1426 {
+		t.Fatalf("IPv4 DTLS MTU = %d, want 1426", got)
+	}
+	if got := SafeTunMTU(1500, dtls, true, nil); got != 1406 {
+		t.Fatalf("IPv6 DTLS MTU = %d, want 1406", got)
+	}
+}

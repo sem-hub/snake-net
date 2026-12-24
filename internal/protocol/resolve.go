@@ -165,12 +165,16 @@ func resolveAndProcess(ctx context.Context) {
 
 		tunMTU := cfg.TunMTU
 
-		// Fix MTU for UDP
-		if t.GetName() == "udp" {
-			engineName, signatureName := crypt.ResolveCryptoDefaults(cfg.Engine, cfg.SignEngine, t.IsEncrypted())
-			secrets, secretErr := crypt.NewSecrets(engineName, cfg.Secret, signatureName)
-			if secretErr != nil {
-				logger.Fatal("Failed to calculate UDP TUN MTU", "error", secretErr)
+		// Reserve wire-level overhead to avoid fragmenting UDP datagrams.
+		if t.GetName() == "udp" || t.GetName() == "dtls" {
+			var secrets *crypt.Secrets
+			if t.GetName() == "udp" {
+				engineName, signatureName := crypt.ResolveCryptoDefaults(cfg.Engine, cfg.SignEngine, t.IsEncrypted())
+				var secretErr error
+				secrets, secretErr = crypt.NewSecrets(engineName, cfg.Secret, signatureName)
+				if secretErr != nil {
+					logger.Fatal("Failed to calculate UDP TUN MTU", "error", secretErr)
+				}
 			}
 			tunMTU = clients.SafeTunMTU(cfg.TunMTU, t, lAddrPort.Addr().Is6(), secrets)
 		}
